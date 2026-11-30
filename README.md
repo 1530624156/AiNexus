@@ -84,6 +84,10 @@ mvn -DskipTests spring-boot:run
 
 更新日志保存在 `release_note` 表。已有数据库升级时执行 [V31__release_note.sql](src/main/resources/sql/migration/V31__release_note.sql)；未执行该脚本时，管理端和用户端的“更新日志”页面接口会因缺表失败，不影响 `/v1` 转发。
 
+### 发信日志数据库升级
+
+发布更新日志时会向绑定了邮箱的启用账号发送 HTML 更新通知；每封邮件（更新通知与 SMTP 测试邮件）的发送结果都记录在 `mail_log` 表，管理端「发信日志」页可查看。已有数据库升级时执行 [V32__mail_log.sql](src/main/resources/sql/migration/V32__mail_log.sql)；未执行该脚本时，发布通知仍会正常发送，但发信日志接口会因缺表失败（邮件发送本身不受影响）。
+
 ### 模型目录
 
 网关提供本地 OpenAI 兼容模型目录，不会查询上游厂商，数据来自当前预热的路由缓存：
@@ -177,7 +181,7 @@ try (InputStream in = body.byteStream();
 
 - 登录入口为前端根页面。首次启动会在 `account` 表中创建管理员：用户名 `admin`，密码 `change_me`；生产环境必须通过 `GATEWAY_BOOTSTRAP_ADMIN_PASSWORD` 覆盖初始密码，并设置 `GATEWAY_CONSOLE_SESSION_SECRET`。
 - 密码以 PBKDF2-HMAC-SHA256 哈希保存，登录会话为 12 小时签名令牌；禁用账号后会话在下一次请求立即失效。
-- 管理员端包含：概览、账号池、模型组、用户、用户组、用户反馈、用量统计、使用排行榜、调用日志、风险复核、更新日志、赞助记录、网关设置、系统设置。管理员可在顶部切换至用户端。系统设置中可配置商业广告位与全局招商联系方式。
+- 管理员端包含：概览、账号池、模型组、用户、用户组、用户反馈、用量统计、使用排行榜、调用日志、风险复核、更新日志、发信日志、赞助记录、网关设置、系统设置。管理员可在顶部切换至用户端。系统设置中可配置商业广告位与全局招商联系方式。
 - 用户端包含：模型广场、API Keys、用量统计、使用排行榜、赞助支持、意见反馈、更新日志、账户设置，并在主内容区右上角与侧边栏底部展示商业广告位；登录页在左侧功能列表下方展示广告位。普通用户无法访问 `/api/admin/**`。
 - 管理员“用户”页面管理普通 `USER` 账号，新增时必须填写用户名、密码、确认密码和备注；密码最少 8 位，服务端再次校验两次密码一致。
 - 用户端 API Key 写入 `gateway_token.account_id`，创建与撤销后立即刷新 Token 缓存；明文 Key 仅在创建响应中返回一次。
@@ -197,6 +201,7 @@ try (InputStream in = body.byteStream();
 | 用户反馈 | `GET /api/admin/feedback?status=PENDING\|REPLIED`，`PUT /api/admin/feedback/{id}/reply` |
 | 商业广告位 | `GET/PUT /api/admin/ads`，公开读取 `GET /api/public/ads` |
 | 更新日志 | `GET/POST /api/admin/release-notes`，`PUT/DELETE /api/admin/release-notes/{id}`；用户读取 `GET /api/console/release-notes` |
+| 发信日志 | `GET /api/admin/mail/logs?page=&size=&scenario=&status=`（含累计成功/失败计数） |
 | Token | `GET/POST /api/admin/tokens`，`PUT/DELETE /api/admin/tokens/{id}`，`PATCH /api/admin/tokens/{id}/status` |
 | 用量统计 | `GET /api/admin/usage?user=&provider=&apiType=`，`GET /api/admin/usage/filters` |
 | 审计日志 | `GET /api/admin/logs?page=1&size=20&appName=&statusCode=`，`GET /api/admin/logs/{id}` |

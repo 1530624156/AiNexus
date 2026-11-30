@@ -26,6 +26,7 @@ public class ReleaseNoteService {
     private static final int CONTENT_MAX_LENGTH = 10_000;
 
     private final ReleaseNoteMapper releaseNoteMapper;
+    private final MailNotificationService mailNotificationService;
 
     public List<ReleaseNoteView> adminList() {
         return releaseNoteMapper.selectList(new LambdaQueryWrapper<ReleaseNote>()
@@ -43,19 +44,20 @@ public class ReleaseNoteService {
                 .stream().map(this::view).toList();
     }
 
-    public ReleaseNoteView create(UpsertRequest request, String adminUsername) {
+    public PublishResult create(UpsertRequest request, String adminUsername) {
         ReleaseNote note = apply(new ReleaseNote(), request);
         note.setCreatedBy(StringUtils.hasText(adminUsername) ? adminUsername.trim() : "admin");
         if (PUBLISHED.equals(note.getStatus())) note.setPublishedAt(LocalDateTime.now());
         releaseNoteMapper.insert(note);
-        return view(releaseNoteMapper.selectById(note.getId()));
+        return PUBLISHED.equals(note.getStatus()) ? publishResult(note) : publishResultQuiet(note);
     }
 
-    public ReleaseNoteView update(Long id, UpsertRequest request) {
+    public PublishResult update(Long id, UpsertRequest request) {
         ReleaseNote note = required(id);
         String previousStatus = note.getStatus();
         apply(note, request);
-        if (PUBLISHED.equals(note.getStatus()) && !PUBLISHED.equals(previousStatus)) {
+        boolean justPublished = PUBLISHED.equals(note.getStatus()) && !PUBLISHED.equals(previousStatus);
+        if (justPublished) {
             note.setPublishedAt(LocalDateTime.now());
         }
         if (DRAFT.equals(note.getStatus())) {
@@ -69,12 +71,24 @@ public class ReleaseNoteService {
         } else {
             releaseNoteMapper.updateById(note);
         }
-        return view(releaseNoteMapper.selectById(id));
+        return justPublished ? publishResult(note) : publishResultQuiet(note);
     }
 
     public void delete(Long id) {
         required(id);
         releaseNoteMapper.deleteById(id);
+    }
+
+    /** Publishes and fans out the notification email in one step. */
+    private PublishResult publishResult(ReleaseNote note) {
+        ReleaseNoteView saved = view(releaseNoteMapper.selectById(note.getId()));
+        MailNotificationService.NotificationSummary mail = mailNotificationService.notifyReleaseNote(note);
+        return new PublishResult(saved, mail);
+    }
+
+    /** Re-reads the note without triggering another notification (edits, un-publish). */
+    private PublishResult publishResultQuiet(ReleaseNote note) {
+        return new PublishResult(view(releaseNoteMapper.selectById(note.getId())), null);
     }
 
     private ReleaseNote apply(ReleaseNote note, UpsertRequest request) {
@@ -111,4 +125,7 @@ public class ReleaseNoteService {
     public record ReleaseNoteView(Long id, String version, String title, String content, String status,
                                   LocalDateTime publishedAt, String createdBy, LocalDateTime createTime,
                                   LocalDateTime updateTime) { }
+
+    /** Create/update response; mail carries the release-notification dispatch summary (null on quiet saves). */
+    public record PublishResult(ReleaseNoteView note, MailNotificationService.NotificationSummary mail) { }
 }

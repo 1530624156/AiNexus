@@ -27,14 +27,14 @@ public class AdminReleaseNoteController {
     public List<ReleaseNoteService.ReleaseNoteView> list() { return releaseNoteService.adminList(); }
 
     @PostMapping
-    public ReleaseNoteService.ReleaseNoteView create(HttpServletRequest request,
-                                                     @RequestBody ReleaseNoteService.UpsertRequest body) {
+    public ReleaseNoteService.PublishResult create(HttpServletRequest request,
+                                                   @RequestBody ReleaseNoteService.UpsertRequest body) {
         return releaseNoteService.create(body, adminUsername(request));
     }
 
     @PutMapping("/{id}")
-    public ReleaseNoteService.ReleaseNoteView update(@PathVariable Long id,
-                                                     @RequestBody ReleaseNoteService.UpsertRequest body) {
+    public ReleaseNoteService.PublishResult update(@PathVariable Long id,
+                                                   @RequestBody ReleaseNoteService.UpsertRequest body) {
         return releaseNoteService.update(id, body);
     }
 

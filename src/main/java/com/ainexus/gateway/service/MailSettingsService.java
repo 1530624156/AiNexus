@@ -1,7 +1,9 @@
 package com.ainexus.gateway.service;
 
 import com.ainexus.gateway.common.BizException;
+import com.ainexus.gateway.entity.MailLog;
 import com.ainexus.gateway.entity.MailSetting;
+import com.ainexus.gateway.mapper.MailLogMapper;
 import com.ainexus.gateway.mapper.MailSettingMapper;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -18,11 +20,21 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 public class MailSettingsService {
+    public static final String SCENARIO_TEST = "TEST";
+    public static final String SCENARIO_RELEASE_NOTE = "RELEASE_NOTE";
+    public static final String STATUS_SUCCESS = "SUCCESS";
+    public static final String STATUS_FAILED = "FAILED";
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private final MailSettingMapper mapper;
+    private final MailLogMapper mailLogMapper;
 
     public MailSettings settings() {
         return toView(setting());
+    }
+
+    /** Raw SMTP settings including the password; server-side use only. */
+    public MailSetting settingsEntity() {
+        return setting();
     }
 
     public synchronized MailSettings update(Update request) {
@@ -38,20 +50,49 @@ public class MailSettingsService {
             throw BizException.badRequest("mail_disabled", "请在当前表单中启用邮件发送后再测试");
         }
         String recipient = normalizeEmail(request.recipient(), "测试收件人邮箱");
+        String subject = "AiNexus SMTP 测试邮件";
+        String html = "<html><body style=\"font-family:Arial,sans-serif;color:#243042\">"
+                + "<h2>AiNexus SMTP 配置成功</h2><p>这是一封 HTML 测试邮件。</p>"
+                + "<p>如果你收到此邮件，当前 SMTP 配置可以正常发送 HTML 内容。</p>"
+                + "</body></html>";
         try {
-            JavaMailSenderImpl sender = sender(configured);
+            sendHtml(configured, recipient, subject, html);
+        } catch (Exception e) {
+            recordMail(SCENARIO_TEST, recipient, subject, STATUS_FAILED, message(e), null);
+            throw BizException.badRequest("mail_send_failed", "测试邮件发送失败: " + message(e));
+        }
+        recordMail(SCENARIO_TEST, recipient, subject, STATUS_SUCCESS, null, null);
+    }
+
+    /** Low-level HTML send used by the test endpoint and release-note notifications. */
+    public void sendHtml(MailSetting setting, String recipient, String subject, String html) {
+        try {
+            JavaMailSenderImpl sender = sender(setting);
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
             helper.setTo(recipient);
-            helper.setFrom(configured.getFromAddress(), configured.getFromName());
-            helper.setSubject("AiNexus SMTP 测试邮件");
-            helper.setText("<html><body style=\"font-family:Arial,sans-serif;color:#243042\">"
-                    + "<h2>AiNexus SMTP 配置成功</h2><p>这是一封 HTML 测试邮件。</p>"
-                    + "<p>如果你收到此邮件，当前 SMTP 配置可以正常发送 HTML 内容。</p>"
-                    + "</body></html>", true);
+            helper.setFrom(setting.getFromAddress(), setting.getFromName());
+            helper.setSubject(subject);
+            helper.setText(html, true);
             sender.send(message);
         } catch (Exception e) {
-            throw BizException.badRequest("mail_send_failed", "测试邮件发送失败: " + message(e));
+            throw new IllegalStateException(message(e), e);
+        }
+    }
+
+    /** Records one outbound attempt so administrators can audit every send. */
+    public void recordMail(String scenario, String recipient, String subject, String status, String error, Long releaseNoteId) {
+        try {
+            MailLog log = new MailLog();
+            log.setRecipient(recipient);
+            log.setSubject(truncate(subject, 250));
+            log.setScenario(scenario);
+            log.setStatus(status);
+            log.setErrorMessage(truncate(error, 900));
+            log.setReleaseNoteId(releaseNoteId);
+            mailLogMapper.insert(log);
+        } catch (Exception ignored) {
+            // Audit logging must never break mail delivery or publishing.
         }
     }
 
@@ -114,6 +155,7 @@ public class MailSettingsService {
         if (!EMAIL.matcher(email).matches()) throw BizException.badRequest("invalid_mail_address", label + "格式不正确");
         return email;
     }
+    private String truncate(String value, int maxLength) { return StringUtils.hasText(value) && value.length() > maxLength ? value.substring(0, maxLength) : value; }
     private String required(String value, String label) { String trimmed = blankToNull(value); if (trimmed == null) throw BizException.badRequest("invalid_mail_setting", label + "不能为空"); return trimmed; }
     private String blankToNull(String value) { return StringUtils.hasText(value) ? value.trim() : null; }
     private boolean isMasked(String value) { return value.matches("^\\*{8,}$"); }

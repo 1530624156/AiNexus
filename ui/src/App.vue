@@ -12,11 +12,11 @@ import 'element-plus/es/components/message-box/style/css'
 // 按需注册用到的 ECharts 模块（line 图 + grid/tooltip/legend + canvas 渲染器），
 // 避免把整个 echarts（约 1MB）打进产物
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
-import { ArrowRight, ChatDotRound, Close, Collection, Connection, DataAnalysis, DocumentCopy, Key, Monitor, Plus, Refresh, Setting, SwitchButton, Tickets, Trophy, User, UserFilled, Warning } from '@element-plus/icons-vue'
-import { adminApi, authApi, clearStoredSession, portalApi, publicApi, readStoredSession, saveStoredSession, SESSION_EXPIRED_EVENT, type Account, type AdminUsage, type AdContactType, type AdSlot, type AdSlotKey, type AdStatus, type AdsConfig, type EpaySettings, type MailSettings, type ApiKey, type AuditLog, type Channel, type Feedback, type FeedbackCategory, type GatewaySettings, type GithubBinding, type GithubStarCheckResult, type GithubStarSettings, type LoginOptions, type ModelGroup, type NamedOption, type Overview, type ReleaseNote, type ReleaseNoteInput, type RiskEvent, type RiskSummary, type Session, type SponsorshipOrder, type SponsorshipRank, type TokenActivity, type Usage, type UsageFilters, type UsageRanking, type UsageRankingPeriod, type UserGroup } from './api'
+import { ArrowRight, ChatDotRound, Close, Collection, Connection, DataAnalysis, DocumentCopy, Key, Message, Monitor, Plus, Refresh, Setting, SwitchButton, Tickets, Trophy, User, UserFilled, Warning } from '@element-plus/icons-vue'
+import { adminApi, authApi, clearStoredSession, portalApi, publicApi, readStoredSession, saveStoredSession, SESSION_EXPIRED_EVENT, type Account, type AdminUsage, type AdContactType, type AdSlot, type AdSlotKey, type AdStatus, type AdsConfig, type EpaySettings, type MailSettings, type ApiKey, type AuditLog, type Channel, type Feedback, type FeedbackCategory, type GatewaySettings, type GithubBinding, type GithubStarCheckResult, type GithubStarSettings, type LoginOptions, type MailLog, type MailLogScenario, type MailLogStatus, type ModelGroup, type NamedOption, type Overview, type ReleaseNote, type ReleaseNoteInput, type RiskEvent, type RiskSummary, type Session, type SponsorshipOrder, type SponsorshipRank, type TokenActivity, type Usage, type UsageFilters, type UsageRanking, type UsageRankingPeriod, type UserGroup } from './api'
 import SystemMonitorScreen from './SystemMonitorScreen.vue'
 
-type AdminPage = 'overview' | 'channels' | 'model-groups' | 'users' | 'user-groups' | 'feedback' | 'usage' | 'ranking' | 'logs' | 'risk-monitor' | 'release-notes' | 'gateway' | 'system' | 'sponsorships'
+type AdminPage = 'overview' | 'channels' | 'model-groups' | 'users' | 'user-groups' | 'feedback' | 'usage' | 'ranking' | 'logs' | 'risk-monitor' | 'release-notes' | 'mail-logs' | 'gateway' | 'system' | 'sponsorships'
 type UserPage = 'marketplace' | 'keys' | 'usage' | 'ranking' | 'sponsor' | 'feedback' | 'release-notes' | 'settings'
 type OpenAiBaseUrl = { name: string; url: string }
 const session = ref<Session | null>(null)
@@ -135,6 +135,28 @@ const releaseNoteForm = reactive<ReleaseNoteInput>({ version: '', title: '', con
 const releaseNoticeDialog = ref(false)
 const latestReleaseNote = ref<ReleaseNote | null>(null)
 const RELEASE_NOTE_SEEN_KEY_PREFIX = 'ainexus.release-note.seen.'
+const mailLogs = ref<MailLog[]>([])
+const mailLogTotal = ref(0)
+const mailLogPage = ref(1)
+const mailLogSuccess = ref(0)
+const mailLogFailed = ref(0)
+const mailLogScenario = ref<MailLogScenario | ''>('')
+const mailLogStatus = ref<MailLogStatus | ''>('')
+async function changeMailLogPage(page: number) { mailLogPage.value = page; await loadMailLogs() }
+async function changeMailLogFilter() { mailLogPage.value = 1; await loadMailLogs() }
+async function loadMailLogs() {
+  const { data } = await adminApi.mailLogs({
+    page: mailLogPage.value,
+    size: 20,
+    scenario: mailLogScenario.value || undefined,
+    status: mailLogStatus.value || undefined,
+  })
+  mailLogs.value = data.records
+  mailLogTotal.value = data.total
+  mailLogSuccess.value = data.success
+  mailLogFailed.value = data.failed
+}
+function mailScenarioLabel(scenario: string) { return scenario === 'RELEASE_NOTE' ? '更新通知' : '测试邮件' }
 // 商业广告位: 公开配置用于登录页与用户端展示，管理员表单单独维护草稿，避免保存前影响已展示内容。
 // 展示层类名一律用 promo-*（不用 ad-*/-ad）：通用广告拦截规则会按 [class$="-ad"]、[class*="ad-"]
 // 等选择器做 cosmetic 屏蔽，用广告命名会让已售出的广告位对拦截器用户静默消失。
@@ -186,7 +208,7 @@ const discoveredModels = ref<{ id: string; ownedBy?: string }[]>([])
 const selectedDiscoveredModels = ref<string[]>([])
 
 const title = computed(() => workspace.value === 'admin'
-  ? ({ overview: '概览', channels: '账号池', 'model-groups': '模型组', users: '用户', 'user-groups': '用户组', feedback: '用户反馈', usage: '用量统计', ranking: '使用排行榜', logs: '调用日志', 'risk-monitor': '风险复核', 'release-notes': '更新日志', gateway: '网关设置', system: '系统设置', sponsorships: '赞助记录' }[adminPage.value])
+  ? ({ overview: '概览', channels: '账号池', 'model-groups': '模型组', users: '用户', 'user-groups': '用户组', feedback: '用户反馈', usage: '用量统计', ranking: '使用排行榜', logs: '调用日志', 'risk-monitor': '风险复核', 'release-notes': '更新日志', 'mail-logs': '发信日志', gateway: '网关设置', system: '系统设置', sponsorships: '赞助记录' }[adminPage.value])
   : ({ marketplace: '模型广场', keys: 'API Keys', usage: '用量统计', ranking: '使用排行榜', sponsor: '赞助支持', feedback: '意见反馈', 'release-notes': '更新日志', settings: '账户设置' }[userPage.value]))
 const isAdmin = computed(() => session.value?.role === 'ADMIN')
 
@@ -351,6 +373,7 @@ async function loadCurrent() {
       if (adminPage.value === 'logs') { const r = (await adminApi.logs({ page: 1, size: 50 })).data; logs.value = r.records; logTotal.value = r.total }
       if (adminPage.value === 'risk-monitor') { const [summary, events] = await Promise.all([adminApi.riskSummary(), adminApi.riskEvents({ page: 1, size: 50, category: riskCategory.value || undefined })]); riskSummary.value = summary.data; riskEvents.value = events.data.records; riskTotal.value = events.data.total }
       if (adminPage.value === 'release-notes') releaseNotes.value = (await adminApi.releaseNotes()).data
+      if (adminPage.value === 'mail-logs') await loadMailLogs()
     } else {
       // 首次加载失败或缓存为空时，进入用户端重新拉取，保证广告位不会一直缺失。
       if (!ads.value.slots.length) loadAds()
@@ -429,10 +452,20 @@ async function saveReleaseNote() {
   try {
     releaseNoteSaving.value = true
     const payload = { version: releaseNoteForm.version.trim(), title: releaseNoteForm.title.trim(), content: releaseNoteForm.content.trim(), status: releaseNoteForm.status }
-    if (editingReleaseNote.value) await adminApi.updateReleaseNote(editingReleaseNote.value.id, payload)
-    else await adminApi.createReleaseNote(payload)
+    const result = editingReleaseNote.value
+      ? (await adminApi.updateReleaseNote(editingReleaseNote.value.id, payload)).data
+      : (await adminApi.createReleaseNote(payload)).data
     releaseNoteDialog.value = false
-    ElMessage.success(payload.status === 'PUBLISHED' ? '更新日志已发布' : '更新日志草稿已保存')
+    const published = payload.status === 'PUBLISHED'
+    const base = published ? '更新日志已发布' : '更新日志草稿已保存'
+    let message = base
+    if (published && result.mail) {
+      const { recipients, mailEnabled, dispatched } = result.mail
+      if (!mailEnabled) message += '；邮件发送未启用，未发送通知'
+      else if (!dispatched) message += '；暂没有绑定邮箱的用户，未发送通知'
+      else message += `；已向 ${recipients} 位用户发送更新通知，可在「发信日志」查看发送结果`
+    }
+    ElMessage.success(message)
     await loadCurrent()
   } catch (error: any) { ElMessage.error(error?.response?.data?.error?.message ?? '保存更新日志失败') } finally { releaseNoteSaving.value = false }
 }
@@ -635,7 +668,7 @@ onBeforeUnmount(() => {
 
   <main v-else :class="['shell', `shell--${workspace}`]">
     <aside class="rail"><div class="brand"><span class="brand-mark">A</span><div><b>AiNexus</b><small>{{ workspace === 'admin' ? 'ADMIN CONTROL' : 'USER PORTAL' }}</small></div></div>
-      <nav v-if="workspace === 'admin'" class="nav-list"><button :class="{active:adminPage==='overview'}" @click="goAdmin('overview')"><DataAnalysis />概览</button><button type="button" @click="openSystemMonitor"><Monitor />运行监控大屏</button><button :class="{active:adminPage==='channels'}" @click="goAdmin('channels')"><Connection />账号池</button><button :class="{active:adminPage==='model-groups'}" @click="goAdmin('model-groups')"><Collection />模型组</button><button :class="{active:adminPage==='users'}" @click="goAdmin('users')"><User />用户</button><button :class="{active:adminPage==='user-groups'}" @click="goAdmin('user-groups')"><UserFilled />用户组</button><button :class="{active:adminPage==='feedback'}" @click="goAdmin('feedback')"><ChatDotRound />用户反馈</button><button :class="{active:adminPage==='usage'}" @click="goAdmin('usage')"><Monitor />用量统计</button><button :class="{active:adminPage==='ranking'}" @click="goAdmin('ranking')"><Trophy />使用排行榜</button><button :class="{active:adminPage==='logs'}" @click="goAdmin('logs')"><Tickets />调用日志</button><button :class="{active:adminPage==='risk-monitor'}" @click="goAdmin('risk-monitor')"><Warning />风险复核</button><button :class="{active:adminPage==='release-notes'}" @click="goAdmin('release-notes')"><Tickets />更新日志</button><button :class="{active:adminPage==='sponsorships'}" @click="goAdmin('sponsorships')"><Trophy />赞助记录</button><button :class="{active:adminPage==='gateway'}" @click="goAdmin('gateway')"><Connection />网关设置</button><button :class="{active:adminPage==='system'}" @click="goAdmin('system')"><Setting />系统设置</button></nav>
+      <nav v-if="workspace === 'admin'" class="nav-list"><button :class="{active:adminPage==='overview'}" @click="goAdmin('overview')"><DataAnalysis />概览</button><button type="button" @click="openSystemMonitor"><Monitor />运行监控大屏</button><button :class="{active:adminPage==='channels'}" @click="goAdmin('channels')"><Connection />账号池</button><button :class="{active:adminPage==='model-groups'}" @click="goAdmin('model-groups')"><Collection />模型组</button><button :class="{active:adminPage==='users'}" @click="goAdmin('users')"><User />用户</button><button :class="{active:adminPage==='user-groups'}" @click="goAdmin('user-groups')"><UserFilled />用户组</button><button :class="{active:adminPage==='feedback'}" @click="goAdmin('feedback')"><ChatDotRound />用户反馈</button><button :class="{active:adminPage==='usage'}" @click="goAdmin('usage')"><Monitor />用量统计</button><button :class="{active:adminPage==='ranking'}" @click="goAdmin('ranking')"><Trophy />使用排行榜</button><button :class="{active:adminPage==='logs'}" @click="goAdmin('logs')"><Tickets />调用日志</button><button :class="{active:adminPage==='risk-monitor'}" @click="goAdmin('risk-monitor')"><Warning />风险复核</button><button :class="{active:adminPage==='release-notes'}" @click="goAdmin('release-notes')"><Tickets />更新日志</button><button :class="{active:adminPage==='mail-logs'}" @click="goAdmin('mail-logs')"><Message />发信日志</button><button :class="{active:adminPage==='sponsorships'}" @click="goAdmin('sponsorships')"><Trophy />赞助记录</button><button :class="{active:adminPage==='gateway'}" @click="goAdmin('gateway')"><Connection />网关设置</button><button :class="{active:adminPage==='system'}" @click="goAdmin('system')"><Setting />系统设置</button></nav>
       <nav v-else class="nav-list"><button :class="{active:userPage==='marketplace'}" @click="goUser('marketplace')"><Collection />模型广场</button><button :class="{active:userPage==='keys'}" @click="goUser('keys')"><Key />API Keys</button><button :class="{active:userPage==='usage'}" @click="goUser('usage')"><Monitor />用量统计</button><button :class="{active:userPage==='ranking'}" @click="goUser('ranking')"><Trophy />使用排行榜</button><button :class="{active:userPage==='sponsor'}" @click="goUser('sponsor')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/></svg>赞助支持</button><button :class="{active:userPage==='feedback'}" @click="goUser('feedback')"><ChatDotRound />意见反馈</button><button :class="{active:userPage==='release-notes'}" @click="goUser('release-notes')"><Tickets />更新日志</button><button :class="{active:userPage==='settings'}" @click="goUser('settings')"><Setting />账户设置</button></nav>
       <div class="rail-bottom">
         <aside v-if="sidebarAd" class="rail-promo" role="complementary" aria-label="推广位">
@@ -931,6 +964,20 @@ onBeforeUnmount(() => {
           <el-table-column label="操作" width="150" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openEditReleaseNote(asReleaseNote(row))">编辑</el-button><el-button link type="danger" @click="removeReleaseNote(asReleaseNote(row))">删除</el-button></template></el-table-column>
           <template #empty><el-empty description="暂无更新日志" /></template>
         </el-table>
+      </section>
+      <section v-else-if="workspace==='admin' && adminPage==='mail-logs'" class="page-panel mail-logs-page">
+        <div class="panel-head"><div><p class="eyebrow">MAIL DELIVERY</p><h2>发信日志</h2><small>更新通知与 SMTP 测试邮件的发送记录，逐封落库；发布更新后稍候片刻即可看到结果。</small></div><div class="workspace-actions"><el-select v-model="mailLogScenario" placeholder="全部场景" clearable style="width:132px" @change="changeMailLogFilter"><el-option label="更新通知" value="RELEASE_NOTE" /><el-option label="测试邮件" value="TEST" /></el-select><el-select v-model="mailLogStatus" placeholder="全部状态" clearable style="width:112px" @change="changeMailLogFilter"><el-option label="成功" value="SUCCESS" /><el-option label="失败" value="FAILED" /></el-select><el-button :icon="Refresh" @click="loadMailLogs">刷新</el-button></div></div>
+        <div class="mail-log-summary"><span><b>{{ mailLogTotal.toLocaleString() }}</b><small>累计发送</small></span><span class="ok"><b>{{ mailLogSuccess.toLocaleString() }}</b><small>成功</small></span><span class="bad"><b>{{ mailLogFailed.toLocaleString() }}</b><small>失败</small></span></div>
+        <el-table :data="mailLogs" class="dense-table" max-height="calc(100vh - 330px)">
+          <el-table-column label="发送时间" width="175"><template #default="{row}">{{ formatDateTime(row.createTime) }}</template></el-table-column>
+          <el-table-column prop="recipient" label="收件人" min-width="200" show-overflow-tooltip />
+          <el-table-column prop="subject" label="主题" min-width="230" show-overflow-tooltip />
+          <el-table-column label="场景" width="100"><template #default="{row}"><el-tag size="small" :type="row.scenario==='RELEASE_NOTE'?'primary':'info'">{{ mailScenarioLabel(row.scenario) }}</el-tag></template></el-table-column>
+          <el-table-column label="状态" width="90"><template #default="{row}"><el-tag size="small" :type="row.status==='SUCCESS'?'success':'danger'">{{ row.status==='SUCCESS'?'成功':'失败' }}</el-tag></template></el-table-column>
+          <el-table-column label="失败原因" min-width="240" show-overflow-tooltip><template #default="{row}">{{ row.errorMessage || '—' }}</template></el-table-column>
+          <template #empty><el-empty description="暂无发信记录" /></template>
+        </el-table>
+        <el-pagination class="mail-log-pager" background layout="total, prev, pager, next" :total="mailLogTotal" :page-size="20" :current-page="mailLogPage" @current-change="changeMailLogPage" />
       </section>
       <section v-else-if="workspace==='admin'" class="empty-module"><p class="eyebrow">CONFIGURATION MODULE</p><h2>{{ title }}</h2><p>该模块已纳入控制台导航。模型组、用户组和配置项将在下一步接入可持久化的策略与分配规则。</p></section>
 
