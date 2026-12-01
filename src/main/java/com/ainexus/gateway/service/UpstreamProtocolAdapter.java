@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Locale;
 
 /**
  * OpenAI Chat Completions 客户端协议到各上游协议的最小适配层。
@@ -52,6 +53,48 @@ public class UpstreamProtocolAdapter {
             case ANTHROPIC_MESSAGES -> toAnthropic(request);
             case OPENAI_COMPLETIONS -> throw new IllegalStateException("unreachable");
         };
+    }
+
+    /**
+     * Preserve native developer semantics unless a legacy Chat Completions upstream
+     * explicitly rejects that role. Only the role is changed; content, order, tool
+     * correlation and all unknown extension fields remain intact. No persistent
+     * capability cache: a channel can route to heterogeneous upstream models.
+     */
+    public AdaptedRequest adaptDeveloperRoleFallback(byte[] requestBody, int upstreamStatus,
+                                                     byte[] errorBody, ChannelRoute route) throws IOException {
+        if (ChannelProtocol.parse(route.getProtocol()) != ChannelProtocol.OPENAI_COMPLETIONS
+                || (upstreamStatus != 400 && upstreamStatus != 422)) {
+            return null;
+        }
+        JsonNode error;
+        try {
+            error = objectMapper.readTree(errorBody);
+        } catch (IOException e) {
+            return null; // An unrecognized error must still reach the client unchanged.
+        }
+        String message = error == null ? "" : error.path("error").path("message").asText("").toLowerCase(Locale.ROOT);
+        boolean rejectedRole = message.contains("developer") && (
+                message.contains("developer is not one of")
+                || (message.contains("role") && (message.contains("not supported")
+                || message.contains("unsupported") || message.contains("does not support")
+                || message.contains("not allowed") || message.contains("not one of"))));
+        if (!rejectedRole) {
+            return null;
+        }
+        JsonNode request = objectMapper.readTree(requestBody);
+        if (request == null || !request.isObject() || !request.path("messages").isArray()) {
+            return null;
+        }
+        boolean changed = false;
+        for (JsonNode item : request.path("messages")) {
+            if (item.isObject() && "developer".equals(item.path("role").asText())) {
+                ((ObjectNode) item).put("role", "system");
+                changed = true;
+            }
+        }
+        return changed ? new AdaptedRequest(write(request), defaultPath(ChannelProtocol.OPENAI_COMPLETIONS),
+                "Authorization", "Bearer ", null) : null;
     }
 
     public byte[] adaptResponse(byte[] upstreamBody, int upstreamStatus, ChannelRoute route) throws IOException {

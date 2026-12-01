@@ -171,6 +171,25 @@ public class ProxyService {
                 call = client.newCall(upstreamRequest);
                 upstream = call.execute();
             }
+            // Inspect a bounded copy before committing headers or SSE bytes. Never
+            // retry arbitrary 400s, successful generations, or an already-started stream.
+            if (protocol == ChannelProtocol.OPENAI_COMPLETIONS
+                    && (upstream.code() == 400 || upstream.code() == 422)) {
+                UpstreamProtocolAdapter.AdaptedRequest fallback;
+                try {
+                    fallback = upstreamProtocolAdapter.adaptDeveloperRoleFallback(
+                            adapted.body(), upstream.code(), upstream.peekBody(64 * 1024).bytes(), channel);
+                } catch (IOException e) {
+                    upstream.close();
+                    throw e;
+                }
+                if (fallback != null) {
+                    upstream.close();
+                    upstreamRequest = buildUpstreamRequest(request, fallback, stream, channel);
+                    call = client.newCall(upstreamRequest);
+                    upstream = call.execute(); // At most one developer-role fallback per channel.
+                }
+            }
         } catch (IOException e) {
             throw new RetryableUpstreamException("connect fail: " + e.getMessage(), -1);
         }
