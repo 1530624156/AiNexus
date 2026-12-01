@@ -6,6 +6,7 @@
 
 1. 首次请求保留原有消息，包括 `developer`；支持该角色的上游继续原样使用。
 2. 仅当 OpenAI Chat Completions 上游返回 HTTP 400/422，且标准 JSON `error.message` 明确指出 `developer` 角色不支持/不在允许列表中时，将 `messages` 中精确匹配的 `developer` 改为 `system`，同一渠道最多重试一次。
+   已覆盖 DeepSeek 的反序列化错误：`messages[n].role: unknown variant \`developer\`, expected one of ...`。识别同时限定消息 role 字段和精确的 developer 枚举值，避免把其他字段或其他角色的枚举错误当成角色降级信号。
 3. 消息内容、顺序、工具调用/结果关联及其他请求字段保持不变。原始客户端请求不被覆盖；切换渠道时重新判断。
 4. 流式和非流式共用此逻辑。错误检查发生在向客户端提交响应之前，成功 SSE 不会被整包缓冲，也不会重放已开始的生成。
 5. 其他 400/422、鉴权/限流/服务端错误及无法识别的错误按原有逻辑处理。最终重试失败时仍返回上游最终错误。

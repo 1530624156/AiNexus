@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * OpenAI Chat Completions 客户端协议到各上游协议的最小适配层。
@@ -26,6 +27,10 @@ import java.util.Locale;
 public class UpstreamProtocolAdapter {
 
     private static final String ANTHROPIC_VERSION = "2023-06-01";
+    // DeepSeek/serde identifies both the offending field and the exact rejected
+    // variant. Do not match unrelated enum failures merely mentioning developer.
+    private static final Pattern UNKNOWN_DEVELOPER_ROLE = Pattern.compile(
+            "\\bmessages\\[\\d+\\]\\.role:\\s*unknown variant\\s+[`'\"]developer[`'\"]\\s*,\\s*expected one of\\b");
 
     private final ObjectMapper objectMapper;
     private final GatewayProperties gatewayProperties;
@@ -75,7 +80,8 @@ public class UpstreamProtocolAdapter {
         }
         String message = error == null ? "" : error.path("error").path("message").asText("").toLowerCase(Locale.ROOT);
         boolean rejectedRole = message.contains("developer") && (
-                message.contains("developer is not one of")
+                UNKNOWN_DEVELOPER_ROLE.matcher(message).find()
+                || message.contains("developer is not one of")
                 || (message.contains("role") && (message.contains("not supported")
                 || message.contains("unsupported") || message.contains("does not support")
                 || message.contains("not allowed") || message.contains("not one of"))));
