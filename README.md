@@ -88,6 +88,19 @@ mvn -DskipTests spring-boot:run
 
 发布更新日志时会向绑定了邮箱的启用账号发送 HTML 更新通知；每封邮件（更新通知与 SMTP 测试邮件）的发送结果都记录在 `mail_log` 表，管理端「发信日志」页可查看。已有数据库升级时执行 [V32__mail_log.sql](src/main/resources/sql/migration/V32__mail_log.sql)；未执行该脚本时，发布通知仍会正常发送，但发信日志接口会因缺表失败（邮件发送本身不受影响）。
 
+### 动态表单
+
+新增管理端「表单管理」和用户端「表单中心」。已有数据库先备份，再执行 [V33__dynamic_forms.sql](src/main/resources/sql/migration/V33__dynamic_forms.sql)；脚本默认 `USE ainexus`，使用其他库名时先调整。全新数据库的 [schema.sql](src/main/resources/sql/schema.sql) 已包含三张表。此项目不会自动执行迁移；未升级时表单接口会因缺表失败，不影响 `/v1` 转发。
+
+- 管理员添加题目与布局，通过上移/下移排序。支持文本、多行文本、数字、日期、单选、多选、下拉、标题、说明和分隔线；可配置必填、选项、字数/数值上下限并预览。
+- 「保存草稿」不改变当前公开版本；「发布」会创建不可变的新版本。「关闭收集」阻止后续填写，重新开放会发布新版本。历史答卷始终使用提交时的题目、选项和版本。
+- 发布后用户可从「表单中心」打开，或使用复制的 `#form={id}` 链接。必须登录，普通密码登录和 GitHub 登录均保留表单返回位置；不支持匿名填写或任意 HTML/JS 自定义组件。
+- 可限制每账号跨全部版本只提交一次。后端通过同一表单行的事务锁协调提交、发布和关闭；客户端旧版本提交被拒绝，需重新加载。
+- 后台支持分页、按上海时区自然日筛选和答卷详情。CSV 使用长表格式（每题一行）保留历史字段标签，含 UTF-8 BOM 并防护表格公式注入。每次最多导出 10,000 份答卷，生成内容同时受大小限制；超限需缩小日期范围。
+- 表单管理及答卷仅接受已登录的 ADMIN 会话，旧的静态 `Admin-Authorization` 不能访问表单管理接口；用户不能读取其他用户答案。
+
+验证：JDK 21 下执行 `mvn test`，前端执行 `npm --prefix ui run build`。浏览器 smoke 脚本为 [forms-smoke.cjs](ui/tests/forms-smoke.cjs)，设置 `PLAYWRIGHT_MODULE` 指向可用的 `playwright` 或 `@playwright/test` 模块后执行 `node ui/tests/forms-smoke.cjs`（默认使用 Windows Chrome，可通过 `CHROME_PATH` 调整）。该脚本通过 mock API 验证实际构建页面的登录返回、填写/校验、旧版提示、导航和创建发布，不等同于真实 MySQL 端到端验收。
+
 ### 模型目录
 
 网关提供本地 OpenAI 兼容模型目录，不会查询上游厂商，数据来自当前预热的路由缓存：

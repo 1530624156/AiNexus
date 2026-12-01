@@ -8,3 +8,6 @@ user_group_member.user_group_id -> user_group.id
 user_group_member.account_id -> account.id
 user_group_model_group.user_group_id -> user_group.id
 user_group_model_group.model_group_id -> model_group.id
+dynamic_form_version.form_id -> dynamic_form.id
+dynamic_form_submission.(form_id,version) -> dynamic_form_version.(form_id,version)
+dynamic_form_submission.account_id -> account.id (logical identity snapshot; history survives account deletion)

@@ -15,15 +15,28 @@ echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, Canvas
 import { ArrowRight, ChatDotRound, Close, Collection, Connection, DataAnalysis, DocumentCopy, Key, Message, Monitor, Plus, Refresh, Setting, SwitchButton, Tickets, Trophy, User, UserFilled, Warning } from '@element-plus/icons-vue'
 import { adminApi, authApi, clearStoredSession, portalApi, publicApi, readStoredSession, saveStoredSession, SESSION_EXPIRED_EVENT, type Account, type AdminUsage, type AdContactType, type AdSlot, type AdSlotKey, type AdStatus, type AdsConfig, type EpaySettings, type MailSettings, type ApiKey, type AuditLog, type Channel, type Feedback, type FeedbackCategory, type GatewaySettings, type GithubBinding, type GithubStarCheckResult, type GithubStarSettings, type LoginOptions, type MailLog, type MailLogScenario, type MailLogStatus, type ModelGroup, type NamedOption, type Overview, type ReleaseNote, type ReleaseNoteInput, type RiskEvent, type RiskSummary, type Session, type SponsorshipOrder, type SponsorshipRank, type TokenActivity, type Usage, type UsageFilters, type UsageRanking, type UsageRankingPeriod, type UserGroup } from './api'
 import SystemMonitorScreen from './SystemMonitorScreen.vue'
+import AdminForms from './AdminForms.vue'
+import UserForms from './UserForms.vue'
 
-type AdminPage = 'overview' | 'channels' | 'model-groups' | 'users' | 'user-groups' | 'feedback' | 'usage' | 'ranking' | 'logs' | 'risk-monitor' | 'release-notes' | 'mail-logs' | 'gateway' | 'system' | 'sponsorships'
-type UserPage = 'marketplace' | 'keys' | 'usage' | 'ranking' | 'sponsor' | 'feedback' | 'release-notes' | 'settings'
+type AdminPage = 'overview' | 'channels' | 'model-groups' | 'users' | 'user-groups' | 'feedback' | 'forms' | 'usage' | 'ranking' | 'logs' | 'risk-monitor' | 'release-notes' | 'mail-logs' | 'gateway' | 'system' | 'sponsorships'
+type UserPage = 'marketplace' | 'keys' | 'usage' | 'ranking' | 'sponsor' | 'feedback' | 'forms' | 'release-notes' | 'settings'
 type OpenAiBaseUrl = { name: string; url: string }
 const session = ref<Session | null>(null)
 const booting = ref(true)
 const workspace = ref<'admin' | 'user'>('user')
 const adminPage = ref<AdminPage>('overview')
+const adminFormsRef = ref<InstanceType<typeof AdminForms> | null>(null)
+let formsNavigationPending = false
+async function canLeaveAdminForms() {
+  if (workspace.value !== 'admin' || adminPage.value !== 'forms') return true
+  if (formsNavigationPending) return false
+  formsNavigationPending = true
+  try { return await adminFormsRef.value?.canLeave() ?? true }
+  finally { formsNavigationPending = false }
+}
 const userPage = ref<UserPage>('marketplace')
+const selectedFormId = ref<number | null>(formIdFromHash())
+const FORM_LOGIN_RETURN_KEY = 'ainexus.forms.login-return'
 const monitorScreenOpen = ref(window.location.hash === '#/system-monitor')
 const sponsorQrReady = ref(false)
 const sponsorshipAmount = ref<number>(20)
@@ -208,14 +221,44 @@ const discoveredModels = ref<{ id: string; ownedBy?: string }[]>([])
 const selectedDiscoveredModels = ref<string[]>([])
 
 const title = computed(() => workspace.value === 'admin'
-  ? ({ overview: '概览', channels: '账号池', 'model-groups': '模型组', users: '用户', 'user-groups': '用户组', feedback: '用户反馈', usage: '用量统计', ranking: '使用排行榜', logs: '调用日志', 'risk-monitor': '风险复核', 'release-notes': '更新日志', 'mail-logs': '发信日志', gateway: '网关设置', system: '系统设置', sponsorships: '赞助记录' }[adminPage.value])
-  : ({ marketplace: '模型广场', keys: 'API Keys', usage: '用量统计', ranking: '使用排行榜', sponsor: '赞助支持', feedback: '意见反馈', 'release-notes': '更新日志', settings: '账户设置' }[userPage.value]))
+  ? ({ overview: '概览', channels: '账号池', 'model-groups': '模型组', users: '用户', 'user-groups': '用户组', feedback: '用户反馈', forms: '表单管理', usage: '用量统计', ranking: '使用排行榜', logs: '调用日志', 'risk-monitor': '风险复核', 'release-notes': '更新日志', 'mail-logs': '发信日志', gateway: '网关设置', system: '系统设置', sponsorships: '赞助记录' }[adminPage.value])
+  : ({ marketplace: '模型广场', keys: 'API Keys', usage: '用量统计', ranking: '使用排行榜', sponsor: '赞助支持', feedback: '意见反馈', forms: '表单中心', 'release-notes': '更新日志', settings: '账户设置' }[userPage.value]))
 const isAdmin = computed(() => session.value?.role === 'ADMIN')
 
+function formIdFromHash(hash = window.location.hash): number | null {
+  if (!/^#form=[1-9]\d*$/.test(hash)) return null
+  const id = Number(hash.slice(6))
+  return Number.isSafeInteger(id) ? id : null
+}
+function setFormLocation(id: number | null) {
+  selectedFormId.value = id
+  const url = new URL(window.location.href)
+  if (id !== null) url.hash = `form=${id}`
+  else if (formIdFromHash() !== null) url.hash = ''
+  if (url.href !== window.location.href) window.history.pushState(null, '', url)
+}
+function openSharedForm(id: number) {
+  selectedFormId.value = id
+  monitorScreenOpen.value = false
+  releaseNoticeDialog.value = false
+  workspace.value = 'user'
+  userPage.value = 'forms'
+}
+async function syncFormLocation() {
+  const id = formIdFromHash()
+  if (id !== null && session.value && !await canLeaveAdminForms()) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    return
+  }
+  selectedFormId.value = id
+  if (id !== null && session.value) openSharedForm(id)
+}
 function applySession(result: Session) {
   session.value = result
   saveStoredSession(result)
   workspace.value = result.role === 'ADMIN' ? 'admin' : 'user'
+  const linked = formIdFromHash()
+  if (linked !== null) openSharedForm(linked)
 }
 async function loadLoginOptions() {
   try { loginOptions.value = (await authApi.loginOptions()).data }
@@ -230,8 +273,17 @@ async function restoreSession() {
   if (githubLoginError || (githubLoginToken && githubLoginUsername && githubLoginRole)) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
   }
-  if (githubLoginError) { ElMessage.error(githubLoginError); return }
+  if (githubLoginError) {
+    const formReturn = formIdFromHash(sessionStorage.getItem(FORM_LOGIN_RETURN_KEY) ?? '')
+    sessionStorage.removeItem(FORM_LOGIN_RETURN_KEY)
+    if (formReturn !== null) setFormLocation(formReturn)
+    ElMessage.error(githubLoginError)
+    return
+  }
   if (githubLoginToken && githubLoginUsername && githubLoginRole) {
+    const formReturn = formIdFromHash(sessionStorage.getItem(FORM_LOGIN_RETURN_KEY) ?? '')
+    sessionStorage.removeItem(FORM_LOGIN_RETURN_KEY)
+    if (formReturn !== null) setFormLocation(formReturn)
     applySession({ token: githubLoginToken, username: githubLoginUsername, role: githubLoginRole })
     ElMessage.success('GitHub 登录成功，授权凭据已刷新')
     await loadCurrent()
@@ -261,12 +313,16 @@ async function login() {
   } catch (error: any) { ElMessage.error(error?.response?.data?.error?.message ?? '登录失败') } finally { loading.value = false }
 }
 async function loginWithGithub() {
-  try { window.location.assign((await authApi.githubAuthorize()).data.authorizationUrl) }
-  catch (error: any) { ElMessage.error(error?.response?.data?.error?.message ?? 'GitHub 登录尚未配置') }
+  try {
+    const { data } = await authApi.githubAuthorize()
+    if (formIdFromHash() !== null) sessionStorage.setItem(FORM_LOGIN_RETURN_KEY, window.location.hash)
+    else sessionStorage.removeItem(FORM_LOGIN_RETURN_KEY)
+    window.location.assign(data.authorizationUrl)
+  } catch (error: any) { ElMessage.error(error?.response?.data?.error?.message ?? 'GitHub 登录尚未配置') }
 }
 function releaseNoteSeenKey(note: ReleaseNote) { return `${RELEASE_NOTE_SEEN_KEY_PREFIX}${session.value?.username ?? 'anonymous'}.${note.id}` }
 async function checkLatestReleaseNote() {
-  if (!session.value || session.value.role !== 'USER') return
+  if (!session.value || session.value.role !== 'USER' || userPage.value === 'forms') return
   try {
     const notes = (await portalApi.releaseNotes()).data
     const latest = notes[0]
@@ -283,6 +339,7 @@ function confirmLatestReleaseNote() {
 }
 function openLatestReleaseNotes() { releaseNoticeDialog.value = false; userPage.value = 'release-notes'; loadCurrent() }
 function logout() { clearStoredSession(); session.value = null; loginForm.password = ''; }
+async function requestLogout() { if (await canLeaveAdminForms()) logout() }
 function onSessionExpired() { logout(); ElMessage.error('登录状态已失效，请重新登录') }
 function githubRepositoryUrl(repository?: string | null) { if (!repository) return ''; return repository.startsWith('http://') || repository.startsWith('https://') ? repository : `https://github.com/${repository.replace(/^\/+/, '')}` }
 async function copyText(value: string, label: string) { try { if (navigator.clipboard?.writeText && window.isSecureContext) { await navigator.clipboard.writeText(value) } else { const input = document.createElement('textarea'); input.value = value; input.setAttribute('readonly', ''); input.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(input); input.select(); const copied = document.execCommand('copy'); document.body.removeChild(input); if (!copied) throw new Error('clipboard_copy_failed') } ElMessage.success(`${label} 已复制`) } catch { ElMessage.error(`复制失败，请手动复制${label}`) } }
@@ -351,7 +408,12 @@ function activityLevel(totalTokens: number, activity: TokenActivity) {
   return Math.min(4, Math.ceil(totalTokens / max * 4))
 }
 function activityTooltip(day: { date: string; totalTokens: number; requests: number }) { return `${day.date}：${day.totalTokens.toLocaleString()} Token，${day.requests.toLocaleString()} 次请求` }
-function switchWorkspace(next: 'admin' | 'user') { workspace.value = next; loadCurrent() }
+async function switchWorkspace(next: 'admin' | 'user') {
+  if (next === workspace.value || !await canLeaveAdminForms()) return
+  if (next === 'admin') setFormLocation(null)
+  workspace.value = next
+  loadCurrent()
+}
 async function loadCurrent() {
   if (!session.value) return
   try {
@@ -392,9 +454,17 @@ async function loadCurrent() {
     else ElMessage.error(error?.response?.data?.error?.message ?? '加载数据失败')
   } finally { loading.value = false }
 }
-function goAdmin(page: AdminPage) { adminPage.value = page; loadCurrent() }
-function goUser(page: UserPage) { userPage.value = page; loadCurrent() }
-function openSystemMonitor() { monitorScreenOpen.value = true; window.location.hash = '/system-monitor' }
+async function goAdmin(page: AdminPage) {
+  if (page === adminPage.value || !await canLeaveAdminForms()) return
+  adminPage.value = page
+  loadCurrent()
+}
+function goUser(page: UserPage) { setFormLocation(null); userPage.value = page; loadCurrent() }
+async function openSystemMonitor() {
+  if (!await canLeaveAdminForms()) return
+  monitorScreenOpen.value = true
+  window.location.hash = '/system-monitor'
+}
 function closeSystemMonitor() { monitorScreenOpen.value = false; window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`) }
 function resetChannel() { editingChannel.value = null; Object.assign(channelForm, { name: '', provider: 'custom', baseUrl: '', apiKey: '', protocol: 'openai-completions', supportedProtocols: ['openai-completions'], priority: 0, weight: 1, maxConcurrent: 0, defaultTestModel: '', status: 1, remark: '', models: [] }) }
 function openCreateChannel() { resetChannel(); channelDialog.value = true }
@@ -624,11 +694,15 @@ onMounted(() => {
   loadAds()
   window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired)
   window.addEventListener('resize', onOverviewResize)
+  window.addEventListener('hashchange', syncFormLocation)
+  window.addEventListener('popstate', syncFormLocation)
   restoreSession().finally(() => { booting.value = false })
 })
 onBeforeUnmount(() => {
   window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired)
   window.removeEventListener('resize', onOverviewResize)
+  window.removeEventListener('hashchange', syncFormLocation)
+  window.removeEventListener('popstate', syncFormLocation)
   timelineChart?.dispose()
 })
 </script>
@@ -668,8 +742,8 @@ onBeforeUnmount(() => {
 
   <main v-else :class="['shell', `shell--${workspace}`]">
     <aside class="rail"><div class="brand"><span class="brand-mark">A</span><div><b>AiNexus</b><small>{{ workspace === 'admin' ? 'ADMIN CONTROL' : 'USER PORTAL' }}</small></div></div>
-      <nav v-if="workspace === 'admin'" class="nav-list"><button :class="{active:adminPage==='overview'}" @click="goAdmin('overview')"><DataAnalysis />概览</button><button type="button" @click="openSystemMonitor"><Monitor />运行监控大屏</button><button :class="{active:adminPage==='channels'}" @click="goAdmin('channels')"><Connection />账号池</button><button :class="{active:adminPage==='model-groups'}" @click="goAdmin('model-groups')"><Collection />模型组</button><button :class="{active:adminPage==='users'}" @click="goAdmin('users')"><User />用户</button><button :class="{active:adminPage==='user-groups'}" @click="goAdmin('user-groups')"><UserFilled />用户组</button><button :class="{active:adminPage==='feedback'}" @click="goAdmin('feedback')"><ChatDotRound />用户反馈</button><button :class="{active:adminPage==='usage'}" @click="goAdmin('usage')"><Monitor />用量统计</button><button :class="{active:adminPage==='ranking'}" @click="goAdmin('ranking')"><Trophy />使用排行榜</button><button :class="{active:adminPage==='logs'}" @click="goAdmin('logs')"><Tickets />调用日志</button><button :class="{active:adminPage==='risk-monitor'}" @click="goAdmin('risk-monitor')"><Warning />风险复核</button><button :class="{active:adminPage==='release-notes'}" @click="goAdmin('release-notes')"><Tickets />更新日志</button><button :class="{active:adminPage==='mail-logs'}" @click="goAdmin('mail-logs')"><Message />发信日志</button><button :class="{active:adminPage==='sponsorships'}" @click="goAdmin('sponsorships')"><Trophy />赞助记录</button><button :class="{active:adminPage==='gateway'}" @click="goAdmin('gateway')"><Connection />网关设置</button><button :class="{active:adminPage==='system'}" @click="goAdmin('system')"><Setting />系统设置</button></nav>
-      <nav v-else class="nav-list"><button :class="{active:userPage==='marketplace'}" @click="goUser('marketplace')"><Collection />模型广场</button><button :class="{active:userPage==='keys'}" @click="goUser('keys')"><Key />API Keys</button><button :class="{active:userPage==='usage'}" @click="goUser('usage')"><Monitor />用量统计</button><button :class="{active:userPage==='ranking'}" @click="goUser('ranking')"><Trophy />使用排行榜</button><button :class="{active:userPage==='sponsor'}" @click="goUser('sponsor')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/></svg>赞助支持</button><button :class="{active:userPage==='feedback'}" @click="goUser('feedback')"><ChatDotRound />意见反馈</button><button :class="{active:userPage==='release-notes'}" @click="goUser('release-notes')"><Tickets />更新日志</button><button :class="{active:userPage==='settings'}" @click="goUser('settings')"><Setting />账户设置</button></nav>
+      <nav v-if="workspace === 'admin'" class="nav-list"><button :class="{active:adminPage==='overview'}" @click="goAdmin('overview')"><DataAnalysis />概览</button><button type="button" @click="openSystemMonitor"><Monitor />运行监控大屏</button><button :class="{active:adminPage==='channels'}" @click="goAdmin('channels')"><Connection />账号池</button><button :class="{active:adminPage==='model-groups'}" @click="goAdmin('model-groups')"><Collection />模型组</button><button :class="{active:adminPage==='users'}" @click="goAdmin('users')"><User />用户</button><button :class="{active:adminPage==='user-groups'}" @click="goAdmin('user-groups')"><UserFilled />用户组</button><button :class="{active:adminPage==='forms'}" @click="goAdmin('forms')"><Tickets />表单管理</button><button :class="{active:adminPage==='feedback'}" @click="goAdmin('feedback')"><ChatDotRound />用户反馈</button><button :class="{active:adminPage==='usage'}" @click="goAdmin('usage')"><Monitor />用量统计</button><button :class="{active:adminPage==='ranking'}" @click="goAdmin('ranking')"><Trophy />使用排行榜</button><button :class="{active:adminPage==='logs'}" @click="goAdmin('logs')"><Tickets />调用日志</button><button :class="{active:adminPage==='risk-monitor'}" @click="goAdmin('risk-monitor')"><Warning />风险复核</button><button :class="{active:adminPage==='release-notes'}" @click="goAdmin('release-notes')"><Tickets />更新日志</button><button :class="{active:adminPage==='mail-logs'}" @click="goAdmin('mail-logs')"><Message />发信日志</button><button :class="{active:adminPage==='sponsorships'}" @click="goAdmin('sponsorships')"><Trophy />赞助记录</button><button :class="{active:adminPage==='gateway'}" @click="goAdmin('gateway')"><Connection />网关设置</button><button :class="{active:adminPage==='system'}" @click="goAdmin('system')"><Setting />系统设置</button></nav>
+      <nav v-else class="nav-list"><button :class="{active:userPage==='marketplace'}" @click="goUser('marketplace')"><Collection />模型广场</button><button :class="{active:userPage==='keys'}" @click="goUser('keys')"><Key />API Keys</button><button :class="{active:userPage==='usage'}" @click="goUser('usage')"><Monitor />用量统计</button><button :class="{active:userPage==='ranking'}" @click="goUser('ranking')"><Trophy />使用排行榜</button><button :class="{active:userPage==='sponsor'}" @click="goUser('sponsor')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/></svg>赞助支持</button><button :class="{active:userPage==='forms'}" @click="goUser('forms')"><Tickets />表单中心</button><button :class="{active:userPage==='feedback'}" @click="goUser('feedback')"><ChatDotRound />意见反馈</button><button :class="{active:userPage==='release-notes'}" @click="goUser('release-notes')"><Tickets />更新日志</button><button :class="{active:userPage==='settings'}" @click="goUser('settings')"><Setting />账户设置</button></nav>
       <div class="rail-bottom">
         <aside v-if="sidebarAd" class="rail-promo" role="complementary" aria-label="推广位">
           <template v-if="sidebarAd.status === 'LEASING'">
@@ -719,7 +793,7 @@ onBeforeUnmount(() => {
           <span v-else class="promo-cta promo-cta-sm is-static">{{ adCtaText(heroAd, '立即了解') }}</span>
         </template>
       </aside>
-      <div class="workspace-actions"><button v-if="isAdmin" type="button" class="top-action top-action-primary" @click="switchWorkspace(workspace==='admin'?'user':'admin')"><span class="top-action-icon"><Connection /></span><span>{{ workspace==='admin'?'切换用户端':'切换管理端' }}</span></button><button type="button" class="top-action top-action-logout" @click="logout"><span class="top-action-icon"><SwitchButton /></span><span>退出登录</span></button></div></header>
+      <div class="workspace-actions"><button v-if="isAdmin" type="button" class="top-action top-action-primary" @click="switchWorkspace(workspace==='admin'?'user':'admin')"><span class="top-action-icon"><Connection /></span><span>{{ workspace==='admin'?'切换用户端':'切换管理端' }}</span></button><button type="button" class="top-action top-action-logout" @click="requestLogout"><span class="top-action-icon"><SwitchButton /></span><span>退出登录</span></button></div></header>
 
       <section v-if="workspace==='admin' && adminPage==='overview'" class="overview-page">
         <section class="overview-live">
@@ -904,6 +978,8 @@ onBeforeUnmount(() => {
         <div class="usage-filter"><el-select v-model="riskCategory" clearable placeholder="全部风险类别" @change="loadCurrent"><el-option label="AI 问答机器人" value="CHATBOT"/><el-option label="非编码自动化" value="AUTOMATION"/></el-select><el-button @click="riskCategory='';loadCurrent()">重置筛选</el-button></div>
         <el-table :data="riskEvents" class="dense-table" max-height="calc(100vh - 380px)"><el-table-column label="用户 / 应用" min-width="150"><template #default="{row}"><b>{{detailValue(row.userName)}}</b><small class="sub">{{detailValue(row.appName)}}</small></template></el-table-column><el-table-column label="类别" width="135"><template #default="{row}"><el-tag :type="row.riskCategory==='CHATBOT'?'warning':'danger'">{{row.riskCategory==='CHATBOT'?'问答机器人':'非编码自动化'}}</el-tag></template></el-table-column><el-table-column prop="riskScore" label="风险分" width="90"/><el-table-column prop="matchedSignals" label="命中信号" min-width="170"/><el-table-column label="请求内容（已脱敏）" min-width="320" show-overflow-tooltip><template #default="{row}">{{detailValue(row.contentPreview)}}</template></el-table-column><el-table-column prop="reviewStatus" label="复核状态" width="110"><template #default="{row}"><el-tag type="warning">{{row.reviewStatus==='PENDING'?'待复核':row.reviewStatus}}</el-tag></template></el-table-column><el-table-column label="发现时间" width="175"><template #default="{row}">{{formatDateTime(row.createTime)}}</template></el-table-column><template #empty><el-empty description="暂无风险复核候选"/></template></el-table>
       </section>
+      <AdminForms v-else-if="workspace==='admin' && adminPage==='forms'" ref="adminFormsRef" />
+      <UserForms v-else-if="workspace==='user' && userPage==='forms'" :form-id="selectedFormId" @select="setFormLocation" />
       <section v-else-if="workspace==='admin' && adminPage==='feedback'" class="page-panel feedback-admin-page">
         <div class="panel-head">
           <div>

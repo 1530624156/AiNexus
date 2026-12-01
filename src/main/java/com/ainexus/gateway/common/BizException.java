@@ -23,6 +23,14 @@ public class BizException extends RuntimeException {
         return new BizException(400, "invalid_request_error", code, message);
     }
 
+    public static BizException notFound(String code, String message) {
+        return new BizException(404, "invalid_request_error", code, message);
+    }
+
+    public static BizException conflict(String code, String message) {
+        return new BizException(409, "invalid_request_error", code, message);
+    }
+
     public static BizException unauthorized(String code, String message) {
         return new BizException(401, "authentication_error", code, message);
     }

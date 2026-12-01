@@ -1,6 +1,7 @@
 package com.ainexus.gateway.config;
 
 import com.ainexus.gateway.auth.AdminAuthInterceptor;
+import com.ainexus.gateway.auth.AdminSessionInterceptor;
 import com.ainexus.gateway.auth.ConsoleAuthInterceptor;
 import com.ainexus.gateway.auth.InternalAuthInterceptor;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ public class WebConfig implements WebMvcConfigurer {
     private final InternalAuthInterceptor internalAuthInterceptor;
     private final AdminAuthInterceptor adminAuthInterceptor;
     private final ConsoleAuthInterceptor consoleAuthInterceptor;
+    private final AdminSessionInterceptor adminSessionInterceptor;
     private final GatewayProperties gatewayProperties;
 
     @Override
@@ -26,10 +28,13 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(internalAuthInterceptor)
                 .addPathPatterns("/v1/**");
         registry.addInterceptor(consoleAuthInterceptor)
-                .addPathPatterns("/api/console/**", "/api/auth/me")
+                .addPathPatterns("/api/console/**", "/api/auth/me", "/api/admin/forms", "/api/admin/forms/**")
                 .excludePathPatterns("/api/console/github/callback", "/api/console/github/login-authorize");
         registry.addInterceptor(adminAuthInterceptor)
-                .addPathPatterns("/api/admin/**");
+                .addPathPatterns("/api/admin/**")
+                .excludePathPatterns("/api/admin/forms", "/api/admin/forms/**");
+        registry.addInterceptor(adminSessionInterceptor)
+                .addPathPatterns("/api/admin/forms", "/api/admin/forms/**");
     }
 
     @Override
