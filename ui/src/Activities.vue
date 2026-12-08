@@ -94,7 +94,7 @@ onBeforeUnmount(() => { if (clock) clearInterval(clock) })
       </article>
       <el-empty v-if="!loading && !error && !list.length" description="暂无活动" />
     </div>
-    <el-dialog v-model="open" title="创建活动" width="620px" destroy-on-close>
+    <el-dialog v-model="open" title="创建活动" width="min(620px, calc(100% - 32px))" top="5vh" append-to-body destroy-on-close>
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item label="活动标题"><el-input v-model="form.title" maxlength="128" /></el-form-item>
         <el-form-item label="活动说明"><el-input v-model="form.description" type="textarea" :rows="3" /></el-form-item>
@@ -108,7 +108,7 @@ onBeforeUnmount(() => { if (clock) clearInterval(clock) })
       </el-form>
       <template #footer><el-button @click="open = false">取消</el-button><el-button type="primary" :loading="saving" :disabled="targetLoading && (form.scope === 'GROUPS' || form.scope === 'USERS')" @click="save">创建活动</el-button></template>
     </el-dialog>
-    <el-dialog v-model="detailOpen" :title="selected?.title || '活动详情'" width="620px">
+    <el-dialog v-model="detailOpen" :title="selected?.title || '活动详情'" width="min(620px, calc(100% - 32px))" top="5vh" append-to-body>
       <template v-if="selected"><p class="activity-detail-description">{{ selected.description || '暂无活动说明' }}</p><p>状态：{{ statusLabels[selected.status] || selected.status }} · {{ scopeLabels[selected.scope] }} · {{ selected.participantCount }} 人</p><p>活动：{{ fmt(selected.startTime) }} 至 {{ fmt(selected.endTime) }}<br>开奖：{{ fmt(selected.drawTime) }}</p><el-alert v-if="participantError" :title="participantError" type="error" :closable="false" />
         <div class="activity-detail-block"><strong>中奖用户</strong><p v-if="selected.winners?.length">{{ selected.winners.map(person => person.username).join('、') }}</p><p v-else>{{ selected.status === 'DRAWN' ? '无人中奖' : '尚未公布' }}</p></div>
         <div v-if="admin" v-loading="participantsLoading" class="activity-detail-block"><strong>参与者（{{ participants.length }}）</strong><template v-if="selected.status === 'WAITING_DRAW' && selected.winnerCount === null"><p v-if="beforeDraw">尚未到开奖时间（以服务器时间为准）。</p><p v-if="participantsLoaded && !participants.length">当前没有可选参与者，可确认无人中奖并结束活动。</p><p v-else>请选择中奖用户。禁用用户不会参与开奖。</p><el-select v-if="participants.length" v-model="winners" multiple filterable placeholder="选择中奖用户" style="width:100%"><el-option v-for="person in participants" :key="person.id" :label="person.username" :value="person.id" /></el-select><el-button type="primary" :loading="drawing" :disabled="participantsLoading || !participantsLoaded || !!participantError || beforeDraw" style="margin-top:12px" @click="draw">{{ participantsLoaded && !participants.length ? '确认无人中奖并结束' : '确认开奖' }}</el-button></template><p v-else>{{ participants.map(person => person.username).join('、') || '暂无参与者' }}</p></div>
