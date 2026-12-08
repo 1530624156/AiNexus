@@ -101,6 +101,14 @@ mvn -DskipTests spring-boot:run
 
 验证：JDK 21 下执行 `mvn test`，前端执行 `npm --prefix ui run build`。浏览器 smoke 脚本为 [forms-smoke.cjs](ui/tests/forms-smoke.cjs)，设置 `PLAYWRIGHT_MODULE` 指向可用的 `playwright` 或 `@playwright/test` 模块后执行 `node ui/tests/forms-smoke.cjs`（默认使用 Windows Chrome，可通过 `CHROME_PATH` 调整）。该脚本通过 mock API 验证实际构建页面的登录返回、填写/校验、旧版提示、导航和创建发布，不等同于真实 MySQL 端到端验收。
 
+### 活动与开奖
+
+已有数据库备份后手动执行 [V34__activities.sql](src/main/resources/sql/migration/V34__activities.sql)，脚本默认使用 `ainexus`；项目不会自动迁移。新建数据库的 [schema.sql](src/main/resources/sql/schema.sql) 包含活动表。
+
+- 活动按赞助用户、所有用户、指定用户组或指定用户自动确定参与范围；赞助用户取截止前已支付的赞助订单，不受赞助排行榜前 20 名限制。禁用账号不参与，开奖时会再次排除禁用账号。
+- 分别设置开始、结束和开奖时间。填写中奖人数时到开奖时间自动随机抽取；不填写时，由管理员到开奖时间后手动选择中奖者。定时任务会补偿未完成的活动，快照及开奖使用数据库事务锁防止重复执行。
+- 参与名单在活动结束后由定时任务生成，记录实际快照时间。账号启禁用和用户组成员目前没有完整历史：若任务延迟或服务停机，补偿时按当时现状读取，无法精确还原截止时刻；运营时请关注快照时间。时间使用服务端本地时区，部署时应统一时区。
+
 ### 模型目录
 
 网关提供本地 OpenAI 兼容模型目录，不会查询上游厂商，数据来自当前预热的路由缓存：
