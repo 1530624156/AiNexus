@@ -124,21 +124,31 @@ public class ActivityService {
         if (a.snapshot()!=null) return;
         // Source tables do not retain status/group history. When compensation is late this
         // is the state observed at snapshot time, not a reconstruction of the deadline.
-        String filter = switch(a.scope()) {
+        String filter = eligibilityFilter(a);
+        String sql="INSERT INTO activity_participant(activity_id,account_id) SELECT ?,ac.id FROM account ac WHERE ac.status=1 AND ac.deleted=0 AND ac.create_time<=? AND "+filter;
+        List<Object> args = new ArrayList<>();
+        args.add(a.id());
+        args.addAll(eligibilityArgs(a, a.end()));
+        jdbc.update(sql, args.toArray());
+        jdbc.update("UPDATE activity SET snapshot_at=NOW() WHERE id=?",a.id());
+    }
+    private String eligibilityFilter(Activity a) {
+        return switch(a.scope()) {
             case "ALL" -> "1=1";
             case "SPONSORS" -> "EXISTS (SELECT 1 FROM sponsorship_order s WHERE s.account_id=ac.id AND s.status='PAID' AND s.paid_at<=?)";
             case "GROUPS" -> "EXISTS (SELECT 1 FROM user_group_member gm JOIN activity_target t ON t.target_id=gm.user_group_id AND t.activity_id=? JOIN user_group g ON g.id=gm.user_group_id AND g.deleted=0 WHERE gm.account_id=ac.id AND gm.create_time<=?)";
             case "USERS" -> "EXISTS (SELECT 1 FROM activity_target t WHERE t.activity_id=? AND t.target_id=ac.id)";
             default -> throw new IllegalStateException("Unknown activity scope");
         };
-        String sql="INSERT INTO activity_participant(activity_id,account_id) SELECT ?,ac.id FROM account ac WHERE ac.status=1 AND ac.deleted=0 AND ac.create_time<=? AND "+filter;
-        switch(a.scope()) {
-            case "SPONSORS" -> jdbc.update(sql,a.id(),a.end(),a.end());
-            case "GROUPS" -> jdbc.update(sql,a.id(),a.end(),a.id(),a.end());
-            case "USERS" -> jdbc.update(sql,a.id(),a.end(),a.id());
-            default -> jdbc.update(sql,a.id(),a.end());
-        }
-        jdbc.update("UPDATE activity SET snapshot_at=NOW() WHERE id=?",a.id());
+    }
+    private List<Object> eligibilityArgs(Activity a, LocalDateTime cutoff) {
+        return switch (a.scope()) {
+            case "SPONSORS" -> List.of(cutoff, cutoff);
+            case "GROUPS" -> List.of(cutoff, a.id(), cutoff);
+            case "USERS" -> List.of(cutoff, a.id());
+            case "ALL" -> List.of(cutoff);
+            default -> throw new IllegalStateException("Unknown activity scope");
+        };
     }
     private Activity required(long id, boolean lock) {
         List<Activity> rows=jdbc.query("SELECT * FROM activity WHERE id=?"+(lock?" FOR UPDATE":""),(rs,n)->new Activity(rs.getLong("id"),rs.getString("title"),rs.getString("description"),rs.getString("scope"),rs.getTimestamp("start_time").toLocalDateTime(),rs.getTimestamp("end_time").toLocalDateTime(),rs.getTimestamp("draw_time").toLocalDateTime(),(Integer)rs.getObject("winner_count"),time(rs.getTimestamp("snapshot_at")),time(rs.getTimestamp("drawn_at")),time(rs.getTimestamp("archived_at"))),id);
@@ -153,8 +163,17 @@ public class ActivityService {
         return jdbc.query("SELECT a.id,a.username FROM activity_participant p JOIN account a ON a.id=p.account_id WHERE p.activity_id=? AND "+(winners?"p.winner=1":"a.status=1 AND a.deleted=0")+" ORDER BY a.id",(rs,n)->new Person(rs.getLong(1),rs.getString(2)),id);
     }
     private ActivityView view(Activity a) {
-        String status=a.drawn()!=null?"DRAWN":LocalDateTime.now().isBefore(a.start())?"UPCOMING":LocalDateTime.now().isBefore(a.end())?"ACTIVE":a.snapshot()==null?"FINALIZING":"WAITING_DRAW";
-        int count= a.snapshot()==null ? 0 : Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM activity_participant WHERE activity_id=?",Integer.class,a.id()));
+        LocalDateTime now = LocalDateTime.now();
+        String status=a.drawn()!=null?"DRAWN":now.isBefore(a.start())?"UPCOMING":now.isBefore(a.end())?"ACTIVE":a.snapshot()==null?"FINALIZING":"WAITING_DRAW";
+        int count;
+        if (a.snapshot()!=null) {
+            count = Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM activity_participant WHERE activity_id=?",Integer.class,a.id()));
+        } else if (!now.isBefore(a.start()) && now.isBefore(a.end())) {
+            String sql = "SELECT COUNT(*) FROM account ac WHERE ac.status=1 AND ac.deleted=0 AND ac.create_time<=? AND " + eligibilityFilter(a);
+            count = Objects.requireNonNull(jdbc.queryForObject(sql, Integer.class, eligibilityArgs(a, now).toArray()));
+        } else {
+            count = 0;
+        }
         return new ActivityView(a.id(),a.title(),a.description(),a.scope(),a.start(),a.end(),a.draw(),a.count(),status,count,a.drawn()==null?List.of():people(a.id(),true),a.snapshot(),a.archived());
     }
 }

@@ -78,6 +78,47 @@ class ActivityServiceTest {
         verify(jdbc).query(contains("FOR UPDATE"), any(RowMapper.class), eq(1L));
         verify(jdbc).update("UPDATE activity SET archived_at=NULL WHERE id=?", 1L);
     }
+    @Test void liveCountUsesScopeAndNeverReturnsTargets() throws Exception {
+        for (String scope : List.of("ALL", "SPONSORS", "GROUPS", "USERS")) {
+            reset(jdbc);
+            ResultSet rs = mock(ResultSet.class);
+            when(rs.getLong("id")).thenReturn(1L);
+            when(rs.getString("scope")).thenReturn(scope);
+            when(rs.getTimestamp("start_time")).thenReturn(Timestamp.valueOf(LocalDateTime.now().minusHours(1)));
+            when(rs.getTimestamp("end_time")).thenReturn(Timestamp.valueOf(LocalDateTime.now().plusHours(1)));
+            when(rs.getTimestamp("draw_time")).thenReturn(Timestamp.valueOf(LocalDateTime.now().plusHours(2)));
+            when(jdbc.query(startsWith("SELECT * FROM activity"), any(RowMapper.class), eq(1L)))
+                    .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(rs,0)));
+            when(jdbc.queryForObject(startsWith("SELECT COUNT(*) FROM account ac"), eq(Integer.class), any(Object[].class))).thenReturn(3, 4);
+            var first = service.get(1);
+            assertEquals(3, first.participantCount());
+            assertEquals(4, service.get(1).participantCount());
+            assertTrue(first.winners().isEmpty());
+            var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(jdbc, times(2)).queryForObject(sql.capture(), eq(Integer.class), any(Object[].class));
+            assertTrue(sql.getValue().contains("ac.status=1 AND ac.deleted=0 AND ac.create_time<=?"));
+            if (scope.equals("SPONSORS")) assertTrue(sql.getValue().contains("s.status='PAID' AND s.paid_at<=?"));
+            if (scope.equals("GROUPS")) assertTrue(sql.getValue().contains("g.deleted=0 WHERE gm.account_id=ac.id AND gm.create_time<=?"));
+            if (scope.equals("USERS")) assertTrue(sql.getValue().contains("t.activity_id=? AND t.target_id=ac.id"));
+        }
+    }
+    @Test void outsideActiveWindowUsesOnlySnapshotOrZero() throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getLong("id")).thenReturn(1L);
+        when(rs.getString("scope")).thenReturn("USERS");
+        LocalDateTime now = LocalDateTime.now();
+        when(rs.getTimestamp("start_time")).thenReturn(Timestamp.valueOf(now.plusHours(1)), Timestamp.valueOf(now.minusHours(2)), Timestamp.valueOf(now.minusHours(2)));
+        when(rs.getTimestamp("end_time")).thenReturn(Timestamp.valueOf(now.plusHours(2)), Timestamp.valueOf(now.minusHours(1)), Timestamp.valueOf(now.minusHours(1)));
+        when(rs.getTimestamp("draw_time")).thenReturn(Timestamp.valueOf(now.plusHours(3)));
+        when(rs.getTimestamp("snapshot_at")).thenReturn(null, null, Timestamp.valueOf(now));
+        when(jdbc.query(startsWith("SELECT * FROM activity"), any(RowMapper.class), eq(1L)))
+                .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(rs,0)));
+        when(jdbc.queryForObject(contains("COUNT(*) FROM activity_participant"), eq(Integer.class), eq(1L))).thenReturn(7);
+        assertEquals(0, service.get(1).participantCount());
+        assertEquals(0, service.get(1).participantCount());
+        assertEquals(7, service.get(1).participantCount());
+        verify(jdbc, never()).queryForObject(startsWith("SELECT COUNT(*) FROM account ac"), eq(Integer.class), any(Object[].class));
+    }
     @Test void scheduledQueryExcludesArchived() {
         when(jdbc.query(contains("SELECT id FROM activity"), any(RowMapper.class))).thenReturn(List.of());
         service.compensate();

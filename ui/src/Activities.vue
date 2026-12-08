@@ -28,6 +28,7 @@ const participantsLoaded = ref(false)
 // 服务端时间无时区，客户端时钟仅用于提示；最终由服务端校验。
 const now = ref(Date.now())
 let clock: ReturnType<typeof setInterval> | undefined
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 const beforeDraw = computed(() => !!selected.value && now.value < new Date(selected.value.drawTime).getTime())
 const participantError = ref('')
 const winners = ref<number[]>([])
@@ -43,6 +44,14 @@ async function load() {
   try { const response = await api.get<Activity[]>(props.admin ? '/admin/activities' : '/console/activities', props.admin ? { params: { archived: archived.value } } : undefined); if (sequence === loadSequence) list.value = response.data }
   catch (e) { if (sequence === loadSequence) error.value = message(e, '无法加载活动，请重试。') }
   finally { if (sequence === loadSequence) loading.value = false }
+}
+async function refreshCounts() {
+  if (loading.value || document.hidden || (props.admin && archived.value)) return
+  const sequence = loadSequence
+  try {
+    const response = await api.get<Activity[]>(props.admin ? '/admin/activities' : '/console/activities', props.admin ? { params: { archived: archived.value } } : undefined)
+    if (sequence === loadSequence) list.value = response.data
+  } catch { /* Keep existing data; the next refresh will retry. */ }
 }
 async function setArchived(item: Activity, next: boolean) {
   if (changingId.value !== null) return
@@ -91,8 +100,8 @@ async function draw() {
   catch (e) { ElMessage.error(message(e, '开奖失败，请刷新后重试。')) }
   finally { drawing.value = false }
 }
-onMounted(() => { load(); clock = setInterval(() => { now.value = Date.now() }, 1000) })
-onBeforeUnmount(() => { if (clock) clearInterval(clock) })
+onMounted(() => { load(); clock = setInterval(() => { now.value = Date.now() }, 1000); refreshTimer = setInterval(refreshCounts, 15000) })
+onBeforeUnmount(() => { if (clock) clearInterval(clock); if (refreshTimer) clearInterval(refreshTimer) })
 </script>
 
 <template>
@@ -104,7 +113,7 @@ onBeforeUnmount(() => { if (clock) clearInterval(clock) })
       <article v-for="item in list" :key="item.id" class="activity-card">
         <div class="activity-card-head"><span class="activity-index">ACTIVITY / {{ String(item.id).padStart(3, '0') }}</span><el-tag effect="plain" :type="item.status === 'DRAWN' ? 'success' : item.status === 'ACTIVE' ? 'primary' : 'info'">{{ statusLabels[item.status] || item.status }}</el-tag></div>
         <h3>{{ item.title }}</h3><p class="activity-description">{{ item.description || '暂无活动说明' }}</p>
-        <div class="activity-meta"><div><span>参与范围</span><strong>{{ scopeLabels[item.scope] || item.scope }}</strong></div><div><span>参与人数</span><strong>{{ item.participantCount }} 人</strong></div><div><span>活动时间</span><strong>{{ fmt(item.startTime) }}<br>至 {{ fmt(item.endTime) }}</strong></div><div><span>开奖时间</span><strong>{{ fmt(item.drawTime) }}</strong></div></div>
+        <div class="activity-meta"><div><span>参与范围</span><strong>{{ scopeLabels[item.scope] || item.scope }}</strong></div><div><span>参与人数</span><strong>{{ item.status === 'UPCOMING' ? '活动未开始' : item.status === 'FINALIZING' ? '统计中' : `${item.participantCount} 人` }}</strong></div><div><span>活动时间</span><strong>{{ fmt(item.startTime) }}<br>至 {{ fmt(item.endTime) }}</strong></div><div><span>开奖时间</span><strong>{{ fmt(item.drawTime) }}</strong></div></div>
         <div class="activity-footer"><span v-if="admin">{{ archived ? `归档于 ${fmt(item.archivedAt || '')}` : item.winnerCount == null ? '手动选择中奖用户' : `自动抽取 ${item.winnerCount} 人` }}</span><div class="activity-actions"><el-button class="activity-view" link @click="show(item)">{{ admin && !archived ? '查看与开奖' : '查看详情' }} →</el-button><el-button v-if="admin" class="activity-view" link :loading="changingId === item.id" :disabled="changingId !== null" @click="setArchived(item, !archived)">{{ archived ? '恢复' : '归档' }}</el-button></div></div>
       </article>
       <el-empty v-if="!loading && !error && !list.length" :description="admin && archived ? '暂无归档活动' : '暂无活动'" />
