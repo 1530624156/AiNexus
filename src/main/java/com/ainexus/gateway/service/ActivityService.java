@@ -29,9 +29,9 @@ public class ActivityService {
     public record Person(Long id, String username) {}
     public record ActivityView(Long id, String title, String description, String scope, LocalDateTime startTime,
                                LocalDateTime endTime, LocalDateTime drawTime, Integer winnerCount, String status,
-                               int participantCount, List<Person> winners, LocalDateTime snapshotAt) {}
+                               int participantCount, List<Person> winners, LocalDateTime snapshotAt, LocalDateTime archivedAt) {}
     private record Activity(Long id, String title, String description, String scope, LocalDateTime start, LocalDateTime end,
-                            LocalDateTime draw, Integer count, LocalDateTime snapshot, LocalDateTime drawn) {}
+                            LocalDateTime draw, Integer count, LocalDateTime snapshot, LocalDateTime drawn, LocalDateTime archived) {}
 
     public ActivityView create(CreateRequest r) {
         LocalDateTime now = LocalDateTime.now();
@@ -61,10 +61,25 @@ public class ActivityService {
             return view(required(id, false));
         });
     }
-    public List<ActivityView> list() {
-        return jdbc.query("SELECT id FROM activity ORDER BY id DESC", (rs,n) -> rs.getLong(1)).stream().map(this::get).toList();
+    public List<ActivityView> list() { return listAdmin(false); }
+    public List<ActivityView> listAdmin(boolean archived) {
+        return jdbc.query("SELECT id FROM activity WHERE archived_at IS " + (archived ? "NOT NULL" : "NULL") + " ORDER BY id DESC", (rs,n) -> rs.getLong(1)).stream().map(id -> required(id,false)).filter(a -> (a.archived()!=null) == archived).map(this::view).toList();
     }
-    public ActivityView get(long id) { return view(required(id,false)); }
+    public ActivityView get(long id) {
+        Activity a = required(id,false);
+        if (a.archived()!=null) throw BizException.notFound("activity_not_found", "Activity not found");
+        return view(a);
+    }
+    public ActivityView getAdmin(long id) { return view(required(id,false)); }
+    public ActivityView setArchived(long id, boolean archived) {
+        return transactions.execute(s -> {
+            Activity a = required(id,true);
+            if ((a.archived()!=null) == archived)
+                throw BizException.conflict(archived ? "activity_already_archived" : "activity_not_archived", archived ? "Activity already archived" : "Activity is not archived");
+            jdbc.update("UPDATE activity SET archived_at=" + (archived ? "NOW()" : "NULL") + " WHERE id=?", id);
+            return view(required(id,false));
+        });
+    }
     public List<Person> participants(long id) {
         Activity a = required(id,false);
         if (a.snapshot() == null) throw BizException.conflict("activity_not_finalized", "Participant list is available after snapshot");
@@ -75,6 +90,7 @@ public class ActivityService {
             throw BizException.badRequest("invalid_winners", "Select distinct participants");
         return transactions.execute(s -> {
             Activity a = required(id,true);
+            if (a.archived()!=null) throw BizException.conflict("activity_archived", "Archived activity cannot be drawn");
             if (a.drawn()!=null) {
                 if (new HashSet<>(people(id,true).stream().map(Person::id).toList()).equals(new HashSet<>(requested))) return view(a);
                 throw BizException.conflict("activity_already_drawn", "Activity already drawn");
@@ -90,12 +106,12 @@ public class ActivityService {
     }
     @Scheduled(initialDelay=10000, fixedDelay=15000)
     public void compensate() {
-        List<Long> ids = jdbc.query("SELECT id FROM activity WHERE drawn_at IS NULL AND (snapshot_at IS NULL AND end_time<=NOW() OR winner_count IS NOT NULL AND draw_time<=NOW())", (rs,n)->rs.getLong(1));
+        List<Long> ids = jdbc.query("SELECT id FROM activity WHERE archived_at IS NULL AND drawn_at IS NULL AND (snapshot_at IS NULL AND end_time<=NOW() OR winner_count IS NOT NULL AND draw_time<=NOW())", (rs,n)->rs.getLong(1));
         for (long id : ids) try { transactions.executeWithoutResult(s -> process(id)); } catch (Exception e) { log.error("Activity {} compensation failed",id,e); }
     }
     private void process(long id) {
         Activity a=required(id,true); LocalDateTime now=LocalDateTime.now();
-        if (a.drawn()!=null) return;
+        if (a.archived()!=null || a.drawn()!=null) return;
         if (!now.isBefore(a.end())) snapshot(a);
         if (a.count()!=null && !now.isBefore(a.draw())) {
             List<Person> candidates = new ArrayList<>(eligibleForDraw(id));
@@ -125,7 +141,7 @@ public class ActivityService {
         jdbc.update("UPDATE activity SET snapshot_at=NOW() WHERE id=?",a.id());
     }
     private Activity required(long id, boolean lock) {
-        List<Activity> rows=jdbc.query("SELECT * FROM activity WHERE id=?"+(lock?" FOR UPDATE":""),(rs,n)->new Activity(rs.getLong("id"),rs.getString("title"),rs.getString("description"),rs.getString("scope"),rs.getTimestamp("start_time").toLocalDateTime(),rs.getTimestamp("end_time").toLocalDateTime(),rs.getTimestamp("draw_time").toLocalDateTime(),(Integer)rs.getObject("winner_count"),time(rs.getTimestamp("snapshot_at")),time(rs.getTimestamp("drawn_at"))),id);
+        List<Activity> rows=jdbc.query("SELECT * FROM activity WHERE id=?"+(lock?" FOR UPDATE":""),(rs,n)->new Activity(rs.getLong("id"),rs.getString("title"),rs.getString("description"),rs.getString("scope"),rs.getTimestamp("start_time").toLocalDateTime(),rs.getTimestamp("end_time").toLocalDateTime(),rs.getTimestamp("draw_time").toLocalDateTime(),(Integer)rs.getObject("winner_count"),time(rs.getTimestamp("snapshot_at")),time(rs.getTimestamp("drawn_at")),time(rs.getTimestamp("archived_at"))),id);
         if (rows.isEmpty()) throw BizException.notFound("activity_not_found","Activity not found"); return rows.get(0);
     }
     private static LocalDateTime time(Timestamp t) { return t==null?null:t.toLocalDateTime(); }
@@ -139,6 +155,6 @@ public class ActivityService {
     private ActivityView view(Activity a) {
         String status=a.drawn()!=null?"DRAWN":LocalDateTime.now().isBefore(a.start())?"UPCOMING":LocalDateTime.now().isBefore(a.end())?"ACTIVE":a.snapshot()==null?"FINALIZING":"WAITING_DRAW";
         int count= a.snapshot()==null ? 0 : Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM activity_participant WHERE activity_id=?",Integer.class,a.id()));
-        return new ActivityView(a.id(),a.title(),a.description(),a.scope(),a.start(),a.end(),a.draw(),a.count(),status,count,a.drawn()==null?List.of():people(a.id(),true),a.snapshot());
+        return new ActivityView(a.id(),a.title(),a.description(),a.scope(),a.start(),a.end(),a.draw(),a.count(),status,count,a.drawn()==null?List.of():people(a.id(),true),a.snapshot(),a.archived());
     }
 }

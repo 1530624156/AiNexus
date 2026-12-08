@@ -252,6 +252,7 @@ CREATE TABLE IF NOT EXISTS activity (
  scope VARCHAR(16) NOT NULL, start_time DATETIME NOT NULL, end_time DATETIME NOT NULL,
  draw_time DATETIME NOT NULL, winner_count INT NULL,
  snapshot_at DATETIME NULL, drawn_at DATETIME NULL,
+ archived_at DATETIME NULL,
  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  KEY idx_activity_due (drawn_at,end_time,draw_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

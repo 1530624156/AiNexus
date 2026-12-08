@@ -41,6 +41,48 @@ class ActivityServiceTest {
         assertThrows(BizException.class, () -> svc.create(request("USERS",future,future.plusHours(1),future.plusHours(2),null,List.of(9L))));
         verify(jdbc).queryForObject(contains("status=1"), eq(Integer.class), eq(9L));
     }
+    @Test void archivedActivityIsHiddenAndCannotBeDrawn() throws Exception {
+        TransactionTemplate tx = mock(TransactionTemplate.class);
+        when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getLong("id")).thenReturn(1L);
+        var now = Timestamp.valueOf(LocalDateTime.now());
+        when(rs.getTimestamp("start_time")).thenReturn(now);
+        when(rs.getTimestamp("end_time")).thenReturn(now);
+        when(rs.getTimestamp("draw_time")).thenReturn(now);
+        when(rs.getTimestamp("archived_at")).thenReturn(now);
+        when(jdbc.query(startsWith("SELECT * FROM activity"), any(RowMapper.class), eq(1L)))
+                .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(rs,0)));
+        var svc = new ActivityService(jdbc,tx);
+        assertEquals(404, assertThrows(BizException.class, () -> svc.get(1)).getStatus());
+        assertNotNull(svc.getAdmin(1).archivedAt());
+        assertEquals("activity_archived", assertThrows(BizException.class, () -> svc.manualDraw(1,List.of())).getCode());
+        assertEquals("activity_already_archived", assertThrows(BizException.class, () -> svc.setArchived(1,true)).getCode());
+        verify(jdbc, atLeastOnce()).query(contains("FOR UPDATE"), any(RowMapper.class), eq(1L));
+        verify(jdbc, never()).update(startsWith("UPDATE activity"), eq(1L));
+    }
+    @Test void restoreLocksRowAndRetainsData() throws Exception {
+        TransactionTemplate tx = mock(TransactionTemplate.class);
+        when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getLong("id")).thenReturn(1L);
+        var now = Timestamp.valueOf(LocalDateTime.now());
+        when(rs.getTimestamp("start_time")).thenReturn(now);
+        when(rs.getTimestamp("end_time")).thenReturn(now);
+        when(rs.getTimestamp("draw_time")).thenReturn(now);
+        when(rs.getTimestamp("archived_at")).thenReturn(now, (Timestamp) null);
+        when(jdbc.query(startsWith("SELECT * FROM activity"), any(RowMapper.class), eq(1L)))
+                .thenAnswer(inv -> List.of(((RowMapper<?>) inv.getArgument(1)).mapRow(rs,0)));
+        var svc = new ActivityService(jdbc,tx);
+        assertNull(svc.setArchived(1,false).archivedAt());
+        verify(jdbc).query(contains("FOR UPDATE"), any(RowMapper.class), eq(1L));
+        verify(jdbc).update("UPDATE activity SET archived_at=NULL WHERE id=?", 1L);
+    }
+    @Test void scheduledQueryExcludesArchived() {
+        when(jdbc.query(contains("SELECT id FROM activity"), any(RowMapper.class))).thenReturn(List.of());
+        service.compensate();
+        verify(jdbc).query(contains("archived_at IS NULL"), any(RowMapper.class));
+    }
     @Test void emptyManualDrawOnlyAllowedWithoutEligibleParticipants() throws Exception {
         TransactionTemplate tx = mock(TransactionTemplate.class);
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
