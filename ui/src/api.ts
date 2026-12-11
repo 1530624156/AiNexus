@@ -159,6 +159,7 @@ export const adminApi = {
   updateGithubStarSettings: (body: GithubStarSettings) => api.put<GithubStarSettings>('/admin/github-star', body),
   runGithubStarCheck: () => api.post<GithubStarCheckResult>('/admin/github-star/check'),
   overview: (range: string) => api.get<Overview>('/admin/overview', { params: { range } }),
+  cancelRequests: () => api.post<{ cancelled: number }>('/admin/overview/cancel-requests'),
   monitorSnapshot: () => api.get<MonitorSnapshot>('/admin/monitor/snapshot'),
   gatewaySettings: () => api.get<GatewaySettings>('/admin/gateway-settings'),
   updateGatewaySettings: (body: GatewaySettings) => api.put<GatewaySettings>('/admin/gateway-settings', body),

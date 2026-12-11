@@ -61,6 +61,7 @@ public class ProxyService {
     private final ObjectMapper objectMapper;
     private final GatewayRuntimeSettingsService settingsService;
     private final GatewayProperties gatewayProperties;
+    private final GatewayConcurrencyService gatewayConcurrencyService;
 
     /** 请求侧 hop-by-hop 头(逐跳头), 不能透传给上游 */
     private static final Set<String> STRIP_REQUEST_HEADERS = Set.of(
@@ -79,7 +80,8 @@ public class ProxyService {
                         UpstreamProtocolAdapter upstreamProtocolAdapter,
                         ObjectMapper objectMapper,
                          GatewayRuntimeSettingsService settingsService,
-                         GatewayProperties gatewayProperties) {
+                         GatewayProperties gatewayProperties,
+                         GatewayConcurrencyService gatewayConcurrencyService) {
         this.relayClient = relayClient;
         this.streamRelayClient = streamRelayClient;
         this.channelConcurrencyService = channelConcurrencyService;
@@ -88,6 +90,7 @@ public class ProxyService {
         this.objectMapper = objectMapper;
         this.settingsService = settingsService;
         this.gatewayProperties = gatewayProperties;
+        this.gatewayConcurrencyService = gatewayConcurrencyService;
     }
 
     /**
@@ -97,6 +100,7 @@ public class ProxyService {
                                   byte[] clientBody, boolean stream, List<ChannelRoute> channels)
             throws IOException {
         for (int i = 0; i < channels.size(); i++) {
+            gatewayConcurrencyService.checkCancelled();
             ChannelRoute channel = channels.get(i);
             boolean isLast = (i == channels.size() - 1);
             ChannelConcurrencyService.Permit permit = channelConcurrencyService.tryAcquire(channel);
@@ -118,6 +122,7 @@ public class ProxyService {
                 relayOnce(request, response, clientBody, stream, channel, isLast);
                 return; // 转发成功(响应已完整写回客户端)
             } catch (RetryableUpstreamException e) {
+                gatewayConcurrencyService.checkCancelled();
                 channelCircuitBreakerService.recordFailure(channel, e.getMessage());
                 log.warn("[relay] channel '{}' unavailable/retryable ({}{}), failover{}",
                         channel.getChannelName(), e.getMessage(),
@@ -128,6 +133,7 @@ public class ProxyService {
                             "All upstream channels failed for model: " + channel.getModelName());
                 }
             } catch (IOException e) {
+                gatewayConcurrencyService.checkCancelled();
                 // 流式中途断开/写回失败: 响应此时必然已开始提交, 无法再切渠道, 只能终止
                 channelCircuitBreakerService.recordFailure(channel, e.getMessage());
                 log.warn("[relay] channel '{}' interrupted: {}", channel.getChannelName(), e.toString());
@@ -158,6 +164,7 @@ public class ProxyService {
                 ? streamRelayClient.newBuilder().readTimeout(settings.streamIdleTimeoutSeconds() > 0 ? settings.streamIdleTimeoutSeconds() : 0, TimeUnit.SECONDS).build()
                 : relayClient.newBuilder().readTimeout(settings.nonStreamTimeoutSeconds(), TimeUnit.SECONDS).callTimeout(settings.nonStreamTimeoutSeconds(), TimeUnit.SECONDS).build();
         Call call = client.newCall(upstreamRequest);
+        gatewayConcurrencyService.registerCall(call);
 
         Response upstream;
         try {
@@ -169,6 +176,7 @@ public class ProxyService {
                 adapted = upstreamProtocolAdapter.adaptRequest(rewrittenBody, stream, channel);
                 upstreamRequest = buildUpstreamRequest(request, adapted, stream, channel);
                 call = client.newCall(upstreamRequest);
+                gatewayConcurrencyService.registerCall(call);
                 upstream = call.execute();
             }
             // Inspect a bounded copy before committing headers or SSE bytes. Never
@@ -187,10 +195,12 @@ public class ProxyService {
                     upstream.close();
                     upstreamRequest = buildUpstreamRequest(request, fallback, stream, channel);
                     call = client.newCall(upstreamRequest);
+                    gatewayConcurrencyService.registerCall(call);
                     upstream = call.execute(); // At most one developer-role fallback per channel.
                 }
             }
         } catch (IOException e) {
+            gatewayConcurrencyService.checkCancelled();
             throw new RetryableUpstreamException("connect fail: " + e.getMessage(), -1);
         }
 

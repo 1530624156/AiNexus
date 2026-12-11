@@ -13,6 +13,7 @@ import com.ainexus.gateway.service.UserGroupConcurrencyService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,6 +26,10 @@ import java.util.List;
 @RequestMapping("/api/admin/overview")
 @RequiredArgsConstructor
 public class AdminOverviewController {
+    @PostMapping("/cancel-requests")
+    public CancelResult cancelRequests() { return new CancelResult(gatewayConcurrencyService.cancelAll()); }
+
+    public record CancelResult(int cancelled) { }
     private final GatewayConcurrencyService gatewayConcurrencyService;
     private final GatewayActivityService activityService;
     private final UserGroupConcurrencyService userGroupConcurrencyService;

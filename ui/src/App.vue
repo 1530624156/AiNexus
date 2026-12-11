@@ -54,6 +54,18 @@ const loading = ref(false)
 const loginOptions = ref<LoginOptions>({ githubLoginOnly: false })
 const loginForm = reactive({ username: '', password: '' })
 const overviewRange = ref('today')
+const cancellingRequests = ref(false)
+async function cancelAllRequests() {
+  try {
+    await ElMessageBox.confirm('将终止所有等待中及正在执行的网关请求，包括正在传输的请求。确认继续？', '清除所有请求', { type: 'warning', confirmButtonText: '确认清除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger' })
+    cancellingRequests.value = true
+    const { data } = await adminApi.cancelRequests()
+    ElMessage.success(`已发出终止指令：${data.cancelled} 个请求`)
+    await loadCurrent()
+  } catch (error: any) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.error?.message ?? '清除请求失败')
+  } finally { cancellingRequests.value = false }
+}
 const overview = ref<Overview>({ gateway: { activeUsers: 0, streamingRequests: 0, concurrent: 0, maxConcurrent: 0, waiting: 0, queueCapacity: 0 }, userGroups: [], channels: [], usage: { tokens: 0, requests: 0, totalActiveUsers: 0 }, history: [] })
 const timelineChartEl = ref<HTMLElement>()
 const overviewUpdatedAt = ref('')
@@ -798,7 +810,7 @@ onBeforeUnmount(() => {
 
       <section v-if="workspace==='admin' && adminPage==='overview'" class="overview-page">
         <section class="overview-live">
-          <div class="overview-card-head"><div><p class="eyebrow">LIVE GATEWAY OPERATIONS / 01</p><div class="heading-inline"><h2>网关状态</h2><span class="running-label"><i class="live-dot"></i> 实时运行</span></div><p class="card-description">当前网关负载 · 实时容量与请求活动</p></div><el-button :icon="Refresh" @click="loadCurrent">刷新数据</el-button></div>
+          <div class="overview-card-head"><div><p class="eyebrow">LIVE GATEWAY OPERATIONS / 01</p><div class="heading-inline"><h2>网关状态</h2><span class="running-label"><i class="live-dot"></i> 实时运行</span></div><p class="card-description">当前网关负载 · 实时容量与请求活动</p></div><div class="workspace-actions"><el-button type="danger" plain :loading="cancellingRequests" @click="cancelAllRequests">清除所有请求</el-button><el-button :icon="Refresh" @click="loadCurrent">刷新数据</el-button></div></div>
           <div class="live-counters">
             <article class="gateway-metric"><div class="metric-label"><span class="metric-icon"><User /></span>活跃用户</div><div class="metric-number" :class="{ idle: !overview.gateway.activeUsers }">{{ overview.gateway.activeUsers }}</div><small>当前在线用户</small></article>
             <article class="gateway-metric"><div class="metric-label"><span class="metric-icon"><Monitor /></span>流式请求</div><div class="metric-number" :class="{ idle: !overview.gateway.streamingRequests }">{{ overview.gateway.streamingRequests }}</div><small>正在传输</small></article>
