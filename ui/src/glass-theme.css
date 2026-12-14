@@ -87,6 +87,9 @@ body {
 .github-login-entry + .cas-login-entry { margin-top: 12px; }
 .cas-login-entry .github-login-icon { background: var(--glass-violet); }
 .login-help { margin: 17px 3px 0; color: #76738d; font-size: 10px; line-height: 1.6; text-align: center; }
+.login-panel .login-link { padding: 8px 14px; border: 0; border-radius: 8px; background: #f1edff; color: #4b279d; font: 600 13px/1.5 var(--el-font-family); cursor: pointer; }
+.login-panel .login-link:hover, .login-panel .login-link:focus-visible { background: #e4dcff; color: #38187d; }
+.login-panel .login-link:focus-visible { outline: 2px solid var(--glass-violet-deep); outline-offset: 2px; }
 .github-login-button, .login-copy { display: none; }
 
 /* Shared product shell. The classes distinguish roles without changing routing or data flow. */
@@ -128,10 +131,10 @@ body {
 .panel-head { margin-bottom: 18px; padding-bottom: 16px; border-bottom-color: var(--glass-line); }
 .panel-head h2, .page-panel h2, .user-page h2 { color: var(--glass-ink) !important; font-family: 'Inter', sans-serif !important; letter-spacing: 0 !important; }
 .page-panel .el-button, .workspace .el-button:not(.el-button--primary) { border-color: rgba(255,255,255,.72); background: rgba(255,255,255,.48); color: #5d5f7c; }
-.workspace .el-button--primary, .login-panel .el-button--primary { --el-button-text-color: #fff; --el-button-hover-text-color: #fff; --el-button-active-text-color: #fff; --el-button-disabled-text-color: rgba(255,255,255,.76); --el-button-bg-color: #7045ea; --el-button-border-color: #7045ea; --el-button-hover-bg-color: #7d52f1; --el-button-hover-border-color: #7d52f1; --el-button-active-bg-color: #5c2bd7; --el-button-active-border-color: #5c2bd7; border: 0; background: linear-gradient(135deg, #7948f2, #5c2bd7); box-shadow: 0 8px 18px rgba(92,43,215,.18); color: #fff !important; }
-.workspace .el-button--primary *, .login-panel .el-button--primary *, .workspace .el-button--primary .el-icon, .login-panel .el-button--primary .el-icon { color: #fff !important; }
-.workspace .el-button--primary:hover, .login-panel .el-button--primary:hover { background: linear-gradient(135deg, #8455f4, #6434dc); color: #fff !important; }
-.workspace .el-button--primary.is-disabled, .login-panel .el-button--primary.is-disabled { background: linear-gradient(135deg, rgba(121,72,242,.62), rgba(92,43,215,.62)); color: rgba(255,255,255,.78) !important; }
+.workspace .el-button--primary, .login-panel .login-button { --el-button-text-color: #fff; --el-button-hover-text-color: #fff; --el-button-active-text-color: #fff; --el-button-disabled-text-color: rgba(255,255,255,.76); --el-button-bg-color: #7045ea; --el-button-border-color: #7045ea; --el-button-hover-bg-color: #7d52f1; --el-button-hover-border-color: #7d52f1; --el-button-active-bg-color: #5c2bd7; --el-button-active-border-color: #5c2bd7; border: 0; background: linear-gradient(135deg, #7948f2, #5c2bd7); box-shadow: 0 8px 18px rgba(92,43,215,.18); color: #fff !important; }
+.workspace .el-button--primary *, .login-panel .login-button *, .workspace .el-button--primary .el-icon { color: #fff !important; }
+.workspace .el-button--primary:hover, .login-panel .login-button:hover { background: linear-gradient(135deg, #8455f4, #6434dc); color: #fff !important; }
+.workspace .el-button--primary.is-disabled, .login-panel .login-button.is-disabled { background: linear-gradient(135deg, rgba(121,72,242,.62), rgba(92,43,215,.62)); color: rgba(255,255,255,.78) !important; }
 .el-input__wrapper, .el-select__wrapper, .el-textarea__inner { background: rgba(255,255,255,.67) !important; box-shadow: 0 0 0 1px rgba(104,92,166,.14) inset !important; }
 .el-input__wrapper.is-focus, .el-select__wrapper.is-focused, .el-textarea__inner:focus { box-shadow: 0 0 0 1px rgba(112,69,234,.6) inset, 0 0 0 3px rgba(112,69,234,.1) !important; }
 .el-switch.is-checked .el-switch__core { border-color: var(--glass-violet); background: var(--glass-violet); }

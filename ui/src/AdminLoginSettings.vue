@@ -7,7 +7,7 @@ const settings = ref<LoginSettings>()
 const loading = ref(false)
 const saving = ref(false)
 const callback = computed(() => (settings.value?.publicBaseUrl?.trim().replace(/\/+$/, '') || window.location.origin)
-  + '/api/auth/cas/callback?state=…')
+  + '/api/auth/cas/callback')
 
 async function load() {
   loading.value = true
@@ -58,7 +58,7 @@ onMounted(load)
         </el-form-item>
         <el-form-item label="AiNexus 根地址" required>
           <el-input v-model.trim="settings.publicBaseUrl" placeholder="https://ai.example.com" maxlength="512" />
-          <small>填写用户访问登录页的 HTTPS 根地址。请在 CAS 中允许以下回调地址，state 参数每次登录都会变化。</small>
+          <small>填写用户访问登录页的 HTTPS 根地址。请在 CAS 中注册以下固定回调地址。</small>
           <code>{{ callback }}</code>
         </el-form-item>
       </template>

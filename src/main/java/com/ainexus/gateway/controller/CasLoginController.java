@@ -20,13 +20,11 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/auth/cas")
 @RequiredArgsConstructor
 public class CasLoginController {
-    private static final String STATE_COOKIE = "ainexus_cas_state";
     private static final String SESSION_COOKIE = "ainexus_cas_session";
     private final LoginSettingsService settings;
     private final CasLoginService cas;
@@ -34,27 +32,19 @@ public class CasLoginController {
 
     @GetMapping("/authorize")
     public Authorize authorize(HttpServletResponse response) {
-        var config = settings.requireCas();
-        String state = UUID.randomUUID().toString();
-        setCookie(response, config, STATE_COOKIE, state, 600);
-        return new Authorize(cas.loginUrl(config, state));
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return new Authorize(cas.loginUrl(settings.requireCas()));
     }
 
     @GetMapping("/callback")
-    public void callback(@RequestParam(required = false) String ticket, @RequestParam(required = false) String state,
-                         @CookieValue(value = STATE_COOKIE, required = false) String expected,
-                         HttpServletResponse response) throws IOException {
+    public void callback(@RequestParam(required = false) String ticket, HttpServletResponse response) throws IOException {
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         try {
             var config = settings.requireCas();
-            if (expected == null || !expected.equals(state) || !state.matches("[a-f0-9-]{36}")) {
-                throw BizException.badRequest("invalid_cas_state", "统一认证状态无效或已过期，请重新登录");
-            }
-            setCookie(response, config, STATE_COOKIE, "", 0);
-            Account account = cas.authenticate(config, state, ticket);
+            Account account = cas.authenticate(config, ticket);
             // Transfer the session to the SPA without exposing a bearer token in the redirect URL.
-            setCookie(response, config, SESSION_COOKIE, sessions.issue(account), 60);
+            setSessionCookie(response, config, sessions.issue(account), 60);
             response.sendRedirect("/#cas_login=success");
         } catch (BizException e) {
             response.sendRedirect("/#cas_login_error=" + URLEncoder.encode(e.getMessage(), StandardCharsets.UTF_8));
@@ -65,7 +55,7 @@ public class CasLoginController {
     public ConsoleAuthController.LoginResponse session(@CookieValue(value = SESSION_COOKIE, required = false) String token,
                                                        HttpServletResponse response) {
         var config = settings.requireCas();
-        setCookie(response, config, SESSION_COOKIE, "", 0);
+        setSessionCookie(response, config, "", 0);
         var account = token == null ? null : sessions.verify(token);
         if (account == null || !"USER".equals(account.role())) {
             throw BizException.unauthorized("invalid_cas_session", "统一认证会话已过期，请重新登录");
@@ -73,13 +63,11 @@ public class CasLoginController {
         return new ConsoleAuthController.LoginResponse(token, account.username(), account.role());
     }
 
-    private void setCookie(HttpServletResponse response, LoginSettingsService.Settings config,
-                           String name, String value, int seconds) {
-        boolean state = STATE_COOKIE.equals(name);
+    private void setSessionCookie(HttpServletResponse response, LoginSettingsService.Settings config,
+                                  String value, int seconds) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(name, value)
-                .path(state ? "/api/auth/cas/callback" : "/api/auth/cas/session")
-                .httpOnly(true).sameSite(state ? "Lax" : "Strict")
+        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(SESSION_COOKIE, value)
+                .path("/api/auth/cas/session").httpOnly(true).sameSite("Strict")
                 .secure("https".equalsIgnoreCase(URI.create(config.publicBaseUrl()).getScheme()))
                 .maxAge(seconds).build().toString());
     }

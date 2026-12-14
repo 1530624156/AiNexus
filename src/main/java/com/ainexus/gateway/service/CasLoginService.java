@@ -29,13 +29,13 @@ public class CasLoginService {
     private final OkHttpClient http = new OkHttpClient.Builder()
             .callTimeout(10, TimeUnit.SECONDS).followRedirects(false).retryOnConnectionFailure(false).build();
 
-    public String loginUrl(LoginSettingsService.Settings settings, String state) {
-        return endpoint(settings, "/login", state).build().toString();
+    public String loginUrl(LoginSettingsService.Settings settings) {
+        return endpoint(settings, "/login").build().toString();
     }
 
-    public Account authenticate(LoginSettingsService.Settings settings, String state, String ticket) {
+    public Account authenticate(LoginSettingsService.Settings settings, String ticket) {
         if (ticket == null || ticket.isBlank() || ticket.length() > 4096) throw invalidTicket();
-        HttpUrl url = endpoint(settings, "/serviceValidate", state).addQueryParameter("ticket", ticket).build();
+        HttpUrl url = endpoint(settings, "/serviceValidate").addQueryParameter("ticket", ticket).build();
         Request request = new Request.Builder().url(url).header("Accept", "application/xml, text/xml").build();
         String username;
         try (var response = http.newCall(request).execute()) {
@@ -55,8 +55,8 @@ public class CasLoginService {
         return account;
     }
 
-    private HttpUrl.Builder endpoint(LoginSettingsService.Settings settings, String path, String state) {
-        String service = settings.publicBaseUrl() + "/api/auth/cas/callback?state=" + state;
+    private HttpUrl.Builder endpoint(LoginSettingsService.Settings settings, String path) {
+        String service = settings.publicBaseUrl() + "/api/auth/cas/callback";
         return HttpUrl.get(settings.casServerUrl() + path).newBuilder().addQueryParameter("service", service);
     }
 

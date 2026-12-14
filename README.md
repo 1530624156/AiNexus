@@ -235,9 +235,9 @@ try (InputStream in = body.byteStream();
 
 #### 配置 CAS
 
-1. 在 CAS 服务端注册 AiNexus 回调地址。以 `https://ai.example.com` 为例，允许 `https://ai.example.com/api/auth/cas/callback?state=<动态值>`。若使用正则匹配完整 service，可填写 `^https://ai\.example\.com/api/auth/cas/callback\?state=[a-f0-9-]{36}$`。请替换为实际域名，并保留动态 `state` 参数。
+1. 在 CAS 服务端注册固定回调地址，例如 `https://ai.example.com/api/auth/cas/callback`。请替换为实际域名。登录和验票使用相同的 `service` 地址，无需添加查询参数。认证成功后，CAS 自动追加 `ticket` 参数。
 2. 打开「统一认证 · CAS 2.0」，填写 CAS 服务地址（例如 `https://sso.example.com/cas`）和 AiNexus 根地址（例如 `https://ai.example.com`）。后者需与浏览器访问登录页的协议、域名和端口一致。生产环境使用 HTTPS，本机调试允许 `http://localhost` 或 `http://127.0.0.1`。反向代理需转发 `/api/auth/cas/` 下的请求、查询参数和 Cookie。
-3. 保存后先保留账号密码，在新浏览器会话中验证统一认证。浏览器访问 CAS 的 `/login`，网关通过 `/serviceValidate` 验票。网关需能访问该地址并信任其 TLS 证书。退出控制台只清除本地登录状态，CAS 服务端会话仍可能有效。
+3. 保存后先保留账号密码，在新浏览器会话中验证统一认证。请从 AiNexus 登录页发起认证，并在 10 分钟内使用同一标签页完成登录。浏览器访问 CAS 的 `/login`，网关通过 `/serviceValidate` 验票。网关需能访问该地址并信任其 TLS 证书。退出控制台只清除本地登录状态，CAS 服务端会话仍可能有效。
 
 ## 6. Admin 管理台
 

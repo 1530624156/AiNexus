@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -59,23 +60,21 @@ class CasLoginServiceTest {
         HttpUrl login = HttpUrl.get(controller.authorize(response).authorizationUrl());
         assertEquals("/cas/login", login.encodedPath());
         String service = login.queryParameter("service");
-        String state = HttpUrl.get(service).queryParameter("state");
-        assertEquals("https://ai.example.com/api/auth/cas/callback?state=" + state, service);
-        String cookie = response.getHeader("Set-Cookie");
-        assertTrue(cookie.contains("ainexus_cas_state=" + state));
-        assertTrue(cookie.contains("HttpOnly") && cookie.contains("Secure") && cookie.contains("SameSite=Lax"));
+        assertEquals("https://ai.example.com/api/auth/cas/callback", service);
+        assertEquals(Set.of("service"), login.queryParameterNames());
+        assertNull(response.getHeader("Set-Cookie"));
         Account alice = account("alice", "USER", 1);
         when(accounts.findByUsername("alice")).thenReturn(alice);
         when(sessions.issue(alice)).thenReturn("signed.token");
         var callback = new MockHttpServletResponse();
-        controller.callback("ST-a+b&c", state, state, callback);
+        controller.callback("ST-a+b&c", callback);
+        assertEquals(Set.of("service", "ticket"), validation.get().queryParameterNames());
         assertEquals(service, validation.get().queryParameter("service"));
         assertEquals("ST-a+b&c", validation.get().queryParameter("ticket"));
-        assertTrue(callback.getHeader("Set-Cookie").contains("Max-Age=0"));
         assertEquals("/#cas_login=success", callback.getRedirectedUrl());
-        String handoff = callback.getHeaders("Set-Cookie").getLast();
+        String handoff = callback.getHeader("Set-Cookie");
         assertTrue(handoff.contains("ainexus_cas_session=signed.token") && handoff.contains("SameSite=Strict")
-                && handoff.contains("HttpOnly") && handoff.contains("Max-Age=60"));
+                && handoff.contains("HttpOnly") && handoff.contains("Secure") && handoff.contains("Max-Age=60"));
         when(sessions.verify("signed.token")).thenReturn(new ConsoleSessionService.SessionAccount(1L, "alice", "USER"));
         var exchange = new MockHttpServletResponse();
         assertEquals("signed.token", controller.session("signed.token", exchange).token());
@@ -83,13 +82,14 @@ class CasLoginServiceTest {
         assertThrows(BizException.class, () -> controller.session(null, new MockHttpServletResponse()));
     }
 
-    @Test void rejectsMismatchedStateAndDisabledCallbackBeforeContactingCas() throws Exception {
+    @Test void rejectsMissingTicketAndDisabledCallbackBeforeContactingCas() throws Exception {
         var response = new MockHttpServletResponse();
-        controller.callback("ST-1", "different", "expected", response);
+        controller.callback(null, response);
         assertTrue(response.getRedirectedUrl().startsWith("/#cas_login_error="));
+        assertNull(response.getHeader("Set-Cookie"));
         when(settings.requireCas()).thenThrow(BizException.forbidden("cas_login_disabled", "disabled"));
         response = new MockHttpServletResponse();
-        controller.callback("ST-1", "state", "state", response);
+        controller.callback("ST-1", response);
         assertEquals("/#cas_login_error=disabled", response.getRedirectedUrl());
         assertNull(validation.get());
         verifyNoInteractions(accounts, sessions);
@@ -99,7 +99,7 @@ class CasLoginServiceTest {
         when(accounts.findByUsername("alice")).thenReturn(null, account("alice", "USER", 0),
                 account("alice", "ADMIN", 1), account("Alice", "USER", 1));
         for (int i = 0; i < 4; i++) {
-            var error = assertThrows(BizException.class, () -> cas.authenticate(config, "state", "ST-1"));
+            var error = assertThrows(BizException.class, () -> cas.authenticate(config, "ST-1"));
             assertEquals("cas_account_unavailable", error.getCode());
         }
     }

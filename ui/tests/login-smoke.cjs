@@ -4,6 +4,35 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
+async function checkLoginLink(page, button) {
+  const ratios = []
+  for (const mode of ['normal', 'hover', 'focus']) {
+    await page.mouse.move(0, 0)
+    if (mode === 'normal') await button.blur()
+    if (mode === 'hover') await button.hover()
+    if (mode === 'focus') {
+      await page.keyboard.press('Tab')
+      await button.focus()
+      assert.ok(await button.evaluate(el => el.matches(':focus-visible')))
+    }
+    const ratio = await button.evaluate(async el => {
+      await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished))
+      function luminance(css) {
+        const rgb = css.match(/[\d.]+/g).map(Number)
+        if (rgb.length === 4 && rgb[3] !== 1) throw Error(`Expected opaque color, got ${css}`)
+        const [r, g, b] = rgb.map(n => n / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const text = luminance(getComputedStyle(el.querySelector('span') || el).color)
+      const bg = luminance(getComputedStyle(el).backgroundColor)
+      return (Math.max(text, bg) + 0.05) / (Math.min(text, bg) + 0.05)
+    })
+    assert.ok(ratio >= 4.5, `Login link contrast too low in ${mode} mode: ${ratio}`)
+    ratios.push(ratio.toFixed(2))
+  }
+  console.log('PASS', await button.innerText(), 'normal/hover/focus contrast', ratios.join('/'))
+}
+
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true })
   try {
@@ -15,8 +44,9 @@ async function main() {
     const home = 'https://ainexus.test/'
     let settings = { casServerUrl: '', publicBaseUrl: '', legacyBoundGithubOnly: false }
     let saves = 0
-    await page.route('https://sso.example.com/cas/login', route => route.fulfill({
-      contentType: 'text/html', body: `<script>location.replace('${home}api/auth/cas/callback?state=mock&ticket=ST-test')</script>`
+    const casLogin = 'https://sso.example.com/cas/login?service=' + encodeURIComponent(home + 'api/auth/cas/callback')
+    await page.route(casLogin, route => route.fulfill({
+      contentType: 'text/html', body: `<script>location.replace('${home}api/auth/cas/callback?ticket=ST-test')</script>`
     }))
     await page.route(home + '**', async route => {
       const req = route.request()
@@ -30,12 +60,9 @@ async function main() {
         }
         return json(settings)
       }
-      if (p === '/api/auth/cas/authorize') return route.fulfill({
-        headers: { 'Set-Cookie': 'ainexus_cas_state=mock; Path=/api/auth/cas/callback; HttpOnly; Secure; SameSite=Lax' },
-        json: { authorizationUrl: 'https://sso.example.com/cas/login' },
-      })
+      if (p === '/api/auth/cas/authorize') return json({ authorizationUrl: casLogin })
       if (p === '/api/auth/cas/callback') {
-        assert.match((await req.headerValue('cookie')) || '', /ainexus_cas_state=mock/)
+        assert.equal(new URL(req.url()).search, '?ticket=ST-test')
         return route.fulfill({
           headers: { 'Set-Cookie': 'ainexus_cas_session=test; Path=/api/auth/cas/session; HttpOnly; Secure; SameSite=Strict' },
           contentType: 'text/html', body: `<script>location.replace('/#cas_login=success')</script>`,
@@ -67,6 +94,11 @@ async function main() {
       assert.equal(await button('管理员登录').isVisible(), !settings.passwordEnabled)
     }
     console.log('PASS all seven login method combinations')
+    await checkLoginLink(page, button('管理员登录'))
+    await button('管理员登录').click()
+    await checkLoginLink(page, button('返回登录'))
+    await button('返回登录').click()
+    await page.getByText('统一认证登录').waitFor()
     await button('管理员登录').click()
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('test')
@@ -83,6 +115,7 @@ async function main() {
     await toggle('统一认证')
     await section.getByPlaceholder('https://sso.example.com/cas').fill('https://sso.example.com/cas')
     await section.getByPlaceholder('https://ai.example.com').fill('https://ai.example.com')
+    assert.equal(await section.locator('code').innerText(), 'https://ai.example.com/api/auth/cas/callback')
     await button('保存登录方式').click()
     await page.getByText('登录方式已保存并即时生效').waitFor()
     assert.equal(saves, 1)
@@ -90,6 +123,8 @@ async function main() {
     console.log('PASS administrator recovery, validation and saving independent switches')
     await page.evaluate(() => localStorage.clear())
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(home + '?test=0#cas_login=success')
+    await page.getByText('请从当前页面重新发起统一认证登录').waitFor()
     await page.goto(home + '?test=1#form=1')
     await page.getByText('统一认证登录').waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
