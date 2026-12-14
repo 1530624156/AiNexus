@@ -39,7 +39,6 @@ async function canLeaveAdminForms() {
 const userPage = ref<UserPage>('marketplace')
 const selectedFormId = ref<number | null>(formIdFromHash())
 const FORM_LOGIN_RETURN_KEY = 'ainexus.forms.login-return'
-const CAS_LOGIN_STARTED_KEY = 'ainexus.cas.login-started'
 const monitorScreenOpen = ref(window.location.hash === '#/system-monitor')
 const sponsorQrReady = ref(false)
 const sponsorshipAmount = ref<number>(20)
@@ -293,12 +292,6 @@ async function restoreSession() {
   const role = hash.get('github_login_role')
   if (error || token || cas) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    // Keep the login intent local to this tab so the CAS service URL stays fixed.
-    const startedAt = Number(sessionStorage.getItem(CAS_LOGIN_STARTED_KEY))
-    sessionStorage.removeItem(CAS_LOGIN_STARTED_KEY)
-    if (cas && (!startedAt || Date.now() - startedAt > 10 * 60 * 1000)) {
-      return void ElMessage.error('请从当前页面重新发起统一认证登录')
-    }
     const formReturn = formIdFromHash(sessionStorage.getItem(FORM_LOGIN_RETURN_KEY) ?? '')
     sessionStorage.removeItem(FORM_LOGIN_RETURN_KEY)
     if (formReturn !== null) setFormLocation(formReturn)
@@ -341,7 +334,6 @@ async function login() {
 async function externalLogin(provider: 'github' | 'cas') {
   try {
     const { data } = await (provider === 'cas' ? authApi.casAuthorize() : authApi.githubAuthorize())
-    if (provider === 'cas') sessionStorage.setItem(CAS_LOGIN_STARTED_KEY, String(Date.now()))
     if (formIdFromHash() !== null) sessionStorage.setItem(FORM_LOGIN_RETURN_KEY, window.location.hash)
     else sessionStorage.removeItem(FORM_LOGIN_RETURN_KEY)
     window.location.assign(data.authorizationUrl)

@@ -45,6 +45,7 @@ async function main() {
     let settings = { casServerUrl: '', publicBaseUrl: '', legacyBoundGithubOnly: false }
     let saves = 0
     const casLogin = 'https://sso.example.com/cas/login?service=' + encodeURIComponent(home + 'api/auth/cas/callback')
+    const pendingCookie = 'ainexus_cas_pending=1; Path=/api/auth/cas/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=600'
     await page.route(casLogin, route => route.fulfill({
       contentType: 'text/html', body: `<script>location.replace('${home}api/auth/cas/callback?ticket=ST-test')</script>`
     }))
@@ -60,18 +61,31 @@ async function main() {
         }
         return json(settings)
       }
-      if (p === '/api/auth/cas/authorize') return json({ authorizationUrl: casLogin })
+      if (p === '/api/auth/cas/authorize') return route.fulfill({
+        headers: { 'Set-Cookie': pendingCookie }, json: { authorizationUrl: casLogin },
+      })
       if (p === '/api/auth/cas/callback') {
+        if (!new URL(req.url()).searchParams.get('ticket')) return route.fulfill({
+          headers: { 'Set-Cookie': pendingCookie },
+          contentType: 'text/html', body: `<script>location.replace('${casLogin}')</script>`,
+        })
         assert.equal(new URL(req.url()).search, '?ticket=ST-test')
+        assert.match((await req.headerValue('cookie')) || '', /ainexus_cas_pending=1/)
         return route.fulfill({
           headers: { 'Set-Cookie': 'ainexus_cas_session=test; Path=/api/auth/cas/session; HttpOnly; Secure; SameSite=Strict' },
           contentType: 'text/html', body: `<script>location.replace('/#cas_login=success')</script>`,
         })
       }
       if (p === '/api/auth/cas/session' && req.method() === 'POST') {
-        assert.match((await req.headerValue('cookie')) || '', /ainexus_cas_session=test/)
-        return json({ username: 'alice', role: 'USER', token: 'test' })
+        if (!(await req.headerValue('cookie'))?.includes('ainexus_cas_session=test')) {
+          return route.fulfill({ status: 401, json: { error: { message: '统一认证会话已过期，请重新登录' } } })
+        }
+        return route.fulfill({
+          headers: { 'Set-Cookie': 'ainexus_cas_session=; Path=/api/auth/cas/session; Secure; HttpOnly; Max-Age=0' },
+          json: { username: 'alice', role: 'USER', token: 'test' },
+        })
       }
+      if (p === '/api/console/models') return json({ models: [], baseUrl: home + 'v1' })
       if (p === '/api/auth/login') return json({ username: 'admin', role: 'ADMIN', token: 'admin-token' })
       if (p.endsWith('/overview')) return json({ gateway: {}, userGroups: [], channels: [], usage: { tokens: 0, requests: 0, totalActiveUsers: 0 }, history: [] })
       if (p.endsWith('/ads')) return json({ contact: { type: 'EMAIL', value: '' }, slots: [] })
@@ -124,7 +138,14 @@ async function main() {
     await page.evaluate(() => localStorage.clear())
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(home + '?test=0#cas_login=success')
-    await page.getByText('请从当前页面重新发起统一认证登录').waitFor()
+    await page.getByText('统一认证会话已过期，请重新登录').waitFor()
+    await page.goto(home + 'api/auth/cas/callback', { waitUntil: 'commit' })
+    await page.getByRole('heading', { name: '模型广场', exact: true }).last().waitFor()
+    assert.equal(await page.evaluate(() => localStorage.getItem('ainexus.console.username')), 'alice')
+    assert.equal(page.url(), home)
+    console.log('PASS direct callback starts CAS login and enters the console without a prior login button click')
+    await page.evaluate(() => localStorage.clear())
+    await page.context().clearCookies()
     await page.goto(home + '?test=1#form=1')
     await page.getByText('统一认证登录').waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
