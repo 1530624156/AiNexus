@@ -47,6 +47,7 @@ public class InternalAuthInterceptor implements HandlerInterceptor {
             auditLogService.submit(new AuditLogService.AuditEvent(java.util.UUID.randomUUID().toString(), null, null, null, null, null, null, null, null, null, "unknown", false, null, null, null, null, null, null, null, null, 401, null, 0, null, 0L, null, "invalid_token", "invalid_token"));
             return false;
         }
+        request.setAttribute("ainexus.auth.routingIdentity", com.ainexus.gateway.service.SessionRoutingService.hash(key));
         request.setAttribute("ainexus.auth.appName", token.appName());
         request.setAttribute("ainexus.auth.accountId", token.accountId());
         // 令牌校验成功后按 app_name 执行分布式动态限流。

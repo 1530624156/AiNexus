@@ -141,6 +141,23 @@ curl http://localhost:8080/v1/models \
    ```
    应看到多个 `data: {...}` chunk 依次到达（Mock 每 800ms 一块，网关逐块 flush 透传）。
 
+### 会话亲和性与上游缓存
+
+调用 `/v1/chat/completions` 时，可在 HTTP 请求头中携带 `X-AiNexus-Session-Id`，由调用方为每个会话生成并保存一个不含敏感信息的标识。同一会话的后续请求复用同一个值；新会话使用新的值。亲和性用于尽量将同一会话的请求路由到同一上游渠道，以提高复用上游提示词缓存的机会，并非鉴权凭据或会话历史存储。
+
+```bash
+curl http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer $AINEXUS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "X-AiNexus-Session-Id: conversation-7f31a2" \
+  -d '{"model":"mock-model","messages":[{"role":"user","content":"你好"}]}'
+```
+
+- 标识为非空字符串，最长 256 个字符；头缺失或为空时沿用原有路由。此头仅供网关使用，不透传上游。
+- 启用鉴权且鉴权成功时，绑定按令牌摘要、模型和会话 ID 隔离；关闭鉴权时不启用会话绑定。该功能独立于 prompt cache 开关。绑定存储在 Redis 中，访问时滑动续期 24 小时；Redis 不可用时降级为原有路由。
+- 上游缓存由厂商控制，亲和性**不保证缓存命中**；是否缓存、匹配条件和有效期以厂商规则为准。调用方仍需提交所需的对话上下文，不能依赖网关或缓存保存会话状态。
+- 亲和性不是渠道绑定保证：渠道不可用、限流或发生故障切换时，请求可能转至其他渠道；新渠道可能是**冷缓存**，导致首次请求延迟或成本增加。不要将缓存命中作为正确性条件。
+
 ### 接真实厂商
 
 1. 新数据库执行 `src/main/resources/sql/schema.sql`；已有数据库按版本顺序执行 `src/main/resources/sql/migration/` 中尚未执行的脚本。升级 GitHub Star 准入时，必须执行 `V15__github_oauth_refresh_tokens.sql`；升级 Token 用量统计口径时，必须执行 `V16__normalize_audit_token_accounting.sql`。升级 GitHub 登录前，先执行 `SELECT github_login, COUNT(*) FROM account_github_binding GROUP BY github_login HAVING COUNT(*) > 1` 确认不存在重复值，再执行 `V17__github_login_unique_binding.sql`。升级仅允许 GitHub 登录功能时，执行 `V18__github_login_only.sql`。启用用户组“允许调用时间”限制时，必须执行 `V19__user_group_allow_time.sql`。升级必填邮箱字段时，必须执行 `V27__account_email.sql`；存量账户会先获得占位邮箱，用户可在“账户设置”中自行维护。升级疯狂模式时，必须执行 `V28__gateway_crazy_mode.sql`；开启后会取消用户组和成员的 Token 配额、用户组并发限制。GitHub 登录仅允许已绑定系统账号的 GitHub 身份，登录时会刷新该绑定的 OAuth 凭据。若需要 GitHub OAuth 自动续期，还需在 GitHub OAuth App 的设置中开启 **Expire user authorization tokens**，然后让已绑定用户重新授权一次，以获取 refresh token。

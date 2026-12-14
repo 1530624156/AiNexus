@@ -40,6 +40,7 @@ import java.util.concurrent.CompletableFuture;
 public class ChatController {
 
     private final ChannelService channelService;
+    private final com.ainexus.gateway.service.SessionRoutingService sessionRoutingService;
     private final RouteCacheService routeCacheService;
     private final ProxyService proxyService;
     private final AuditLogService auditLogService;
@@ -107,6 +108,10 @@ public class ChatController {
             userGroupCallWindowService.check((Long) request.getAttribute("ainexus.auth.accountId"));
             userGroupTokenQuotaService.check((Long) request.getAttribute("ainexus.auth.accountId"));
             List<ChannelRoute> channels = channelService.route(model, cacheAffinityKey(model, root));
+            var binding = sessionRoutingService.select((String) request.getAttribute("ainexus.auth.routingIdentity"),
+                    model, request.getHeader(com.ainexus.gateway.service.SessionRoutingService.HEADER), channels);
+            channels = binding.candidates();
+            request.setAttribute("ainexus.session.binding", binding);
             log.info("[relay] model={} stream={} candidates={}", model, stream,
                     channels.stream().map(ChannelRoute::getChannelName).toList());
             long queueStartedAt = System.nanoTime();

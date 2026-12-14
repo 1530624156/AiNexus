@@ -62,11 +62,12 @@ public class ProxyService {
     private final GatewayRuntimeSettingsService settingsService;
     private final GatewayProperties gatewayProperties;
     private final GatewayConcurrencyService gatewayConcurrencyService;
+    private final SessionRoutingService sessionRoutingService;
 
     /** 请求侧 hop-by-hop 头(逐跳头), 不能透传给上游 */
     private static final Set<String> STRIP_REQUEST_HEADERS = Set.of(
             "host", "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
-            "te", "trailer", "transfer-encoding", "upgrade", "content-length", "accept-encoding");
+            "te", "trailer", "transfer-encoding", "upgrade", "content-length", "accept-encoding", "x-ainexus-session-id");
 
     /** 响应侧 hop-by-hop 头(逐跳头), 不能透传给下游 */
     private static final Set<String> STRIP_RESPONSE_HEADERS = Set.of(
@@ -81,7 +82,8 @@ public class ProxyService {
                         ObjectMapper objectMapper,
                          GatewayRuntimeSettingsService settingsService,
                          GatewayProperties gatewayProperties,
-                         GatewayConcurrencyService gatewayConcurrencyService) {
+                         GatewayConcurrencyService gatewayConcurrencyService,
+                         SessionRoutingService sessionRoutingService) {
         this.relayClient = relayClient;
         this.streamRelayClient = streamRelayClient;
         this.channelConcurrencyService = channelConcurrencyService;
@@ -91,6 +93,7 @@ public class ProxyService {
         this.settingsService = settingsService;
         this.gatewayProperties = gatewayProperties;
         this.gatewayConcurrencyService = gatewayConcurrencyService;
+        this.sessionRoutingService = sessionRoutingService;
     }
 
     /**
@@ -122,6 +125,7 @@ public class ProxyService {
                 relayOnce(request, response, clientBody, stream, channel, isLast);
                 return; // 转发成功(响应已完整写回客户端)
             } catch (RetryableUpstreamException e) {
+                if (response.isCommitted()) throw e;
                 gatewayConcurrencyService.checkCancelled();
                 channelCircuitBreakerService.recordFailure(channel, e.getMessage());
                 log.warn("[relay] channel '{}' unavailable/retryable ({}{}), failover{}",
@@ -219,6 +223,10 @@ public class ProxyService {
             channelCircuitBreakerService.recordFailure(channel, "HTTP " + code);
         }
 
+        // Only successful upstream responses can change an existing binding.
+        if (code >= 200 && code < 300) {
+            sessionRoutingService.succeeded((SessionRoutingService.Binding) request.getAttribute("ainexus.session.binding"), channel);
+        }
         // 从这里开始响应已进入"已提交区", 任何异常都无法再切换渠道
         try (Response ignored = upstream) {
             response.setStatus(upstream.code());
