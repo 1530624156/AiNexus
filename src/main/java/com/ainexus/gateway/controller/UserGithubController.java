@@ -5,6 +5,7 @@ import com.ainexus.gateway.auth.ConsoleSessionService;
 import com.ainexus.gateway.common.BizException;
 import com.ainexus.gateway.entity.Account;
 import com.ainexus.gateway.service.GithubStarGateService;
+import com.ainexus.gateway.service.LoginSettingsService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -24,13 +25,15 @@ import java.nio.charset.StandardCharsets;
 public class UserGithubController {
     private final GithubStarGateService service;
     private final ConsoleSessionService sessionService;
+    private final LoginSettingsService loginSettings;
 
     @GetMapping("/status")
     public Status status(HttpServletRequest request) {
         GithubStarGateService.Binding binding = service.binding(user(request).id());
         GithubStarGateService.Setting setting = service.settings();
         return new Status(setting.enabled(), setting.repository(), binding.bound(), binding.githubLogin(), binding.starVerifiedAt(),
-                binding.refreshable(), binding.accessTokenExpiresAt(), binding.refreshTokenExpiresAt());
+                binding.refreshable(), binding.accessTokenExpiresAt(), binding.refreshTokenExpiresAt(),
+                loginSettings.get().githubEnabled());
     }
 
     @GetMapping("/authorize")
@@ -41,6 +44,7 @@ public class UserGithubController {
     /** Public entrypoint for sign-in; only existing GitHub bindings can complete it. */
     @GetMapping("/login-authorize")
     public Authorize loginAuthorize() {
+        loginSettings.requireGithub();
         return new Authorize(service.loginAuthorizationUrl());
     }
 
@@ -53,6 +57,7 @@ public class UserGithubController {
     public void callback(@RequestParam String code, @RequestParam String state, HttpServletResponse response) throws IOException {
         try {
             if (service.isLoginState(state)) {
+                loginSettings.requireGithub();
                 Account account = service.loginFromCallback(code, state);
                 String fragment = "github_login_token=" + enc(sessionService.issue(account))
                         + "&github_login_username=" + enc(account.getUsername())
@@ -80,6 +85,7 @@ public class UserGithubController {
     }
 
     public record Status(boolean enabled, String repository, boolean bound, String githubLogin, Object starVerifiedAt,
-                         boolean refreshable, Object accessTokenExpiresAt, Object refreshTokenExpiresAt) { }
+                         boolean refreshable, Object accessTokenExpiresAt, Object refreshTokenExpiresAt,
+                         boolean loginEnabled) { }
     public record Authorize(String authorizationUrl) { }
 }

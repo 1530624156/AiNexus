@@ -267,6 +267,17 @@ CREATE TABLE IF NOT EXISTS activity_participant (
  CONSTRAINT fk_activity_participant FOREIGN KEY(activity_id) REFERENCES activity(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS `console_login_setting` (
+    `id` TINYINT NOT NULL PRIMARY KEY,
+    `password_enabled` TINYINT NOT NULL DEFAULT 1,
+    `github_enabled` TINYINT NOT NULL DEFAULT 0,
+    `cas_enabled` TINYINT NOT NULL DEFAULT 0,
+    `cas_server_url` VARCHAR(512) NOT NULL DEFAULT '',
+    `public_base_url` VARCHAR(512) NOT NULL DEFAULT '',
+    `legacy_bound_github_only` TINYINT NOT NULL DEFAULT 0 COMMENT 'Preserve V18 until the first explicit login settings save'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO `console_login_setting` (`id`) VALUES (1);
+
 -- Operational example:
 -- INSERT INTO channel (name, provider, protocol, protocol_config, base_url, api_key, priority, weight, max_concurrent, default_test_model)
 -- VALUES ('BigModel-Primary', 'zhipu', 'openai', '{"requestPath":"/chat/completions"}',

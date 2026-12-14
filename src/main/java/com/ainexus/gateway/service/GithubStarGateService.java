@@ -342,7 +342,11 @@ public class GithubStarGateService {
     }
     private BizException invalidState() { return BizException.badRequest("invalid_github_state", "GitHub 授权状态无效或已过期，请重新发起登录"); }
     private String sign(String value) throws Exception { Mac m=Mac.getInstance("HmacSHA256");m.init(new SecretKeySpec(properties.getConsole().getSessionSecret().getBytes(StandardCharsets.UTF_8),"HmacSHA256"));return Base64.getUrlEncoder().withoutPadding().encodeToString(m.doFinal(value.getBytes(StandardCharsets.UTF_8))); }
-    private void requireOAuth(Setting s) { if(!StringUtils.hasText(s.clientId())||!StringUtils.hasText(s.clientSecret())||!StringUtils.hasText(s.publicBaseUrl())) throw BizException.badRequest("github_oauth_not_configured","GitHub 登录尚未配置，请联系管理员"); }
+    void requireOAuth(Setting s) {
+        if (!StringUtils.hasText(s.clientId()) || !StringUtils.hasText(s.clientSecret()) || !StringUtils.hasText(s.publicBaseUrl())) {
+            throw BizException.badRequest("github_oauth_not_configured", "请先在 GitHub Star 准入中保存公网根地址、Client ID 和 Client Secret");
+        }
+    }
     private String callbackUrl(Setting s) { return s.publicBaseUrl().replaceAll("/+$","")+"/api/console/github/callback"; }
     private String validTime(String value) { try { return java.time.LocalTime.parse(StringUtils.hasText(value) ? value.trim() : "06:00").toString().substring(0, 5); } catch (Exception e) { throw BizException.badRequest("invalid_daily_check_time", "Daily check time must use HH:mm"); } }
     private String cleanRepository(String value) { if(!StringUtils.hasText(value)) return null; String v=value.trim().replaceFirst("^https?://github\\.com/","").replaceAll("/$",""); if(!v.matches("[^/\\s]+/[^/\\s]+")) throw BizException.badRequest("invalid_github_repository","Repository must be owner/repository"); return v; }

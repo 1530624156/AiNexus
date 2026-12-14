@@ -84,6 +84,8 @@ body {
 .github-login-copy b { color: #2c2b45; font-size: 13px; }
 .github-login-copy small { overflow: hidden; color: var(--glass-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .github-login-arrow { width: 17px; color: #77758e; }
+.github-login-entry + .cas-login-entry { margin-top: 12px; }
+.cas-login-entry .github-login-icon { background: var(--glass-violet); }
 .login-help { margin: 17px 3px 0; color: #76738d; font-size: 10px; line-height: 1.6; text-align: center; }
 .github-login-button, .login-copy { display: none; }
 

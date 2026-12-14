@@ -1,0 +1,105 @@
+// Run after building the UI, with PLAYWRIGHT_MODULE and CHROME_PATH as in forms-smoke.cjs.
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true })
+  try {
+    const page = await browser.newPage()
+    page.setDefaultTimeout(6000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    const root = path.resolve(__dirname, '../dist')
+    const home = 'https://ainexus.test/'
+    let settings = { casServerUrl: '', publicBaseUrl: '', legacyBoundGithubOnly: false }
+    let saves = 0
+    await page.route('https://sso.example.com/cas/login', route => route.fulfill({
+      contentType: 'text/html', body: `<script>location.replace('${home}api/auth/cas/callback?state=mock&ticket=ST-test')</script>`
+    }))
+    await page.route(home + '**', async route => {
+      const req = route.request()
+      const p = new URL(req.url()).pathname
+      const json = data => route.fulfill({ json: data })
+      if (p === '/api/auth/login-options') return json(settings)
+      if (p === '/api/admin/login-settings') {
+        if (req.method() === 'PUT') {
+          saves++
+          settings = { ...req.postDataJSON(), legacyBoundGithubOnly: false }
+        }
+        return json(settings)
+      }
+      if (p === '/api/auth/cas/authorize') return route.fulfill({
+        headers: { 'Set-Cookie': 'ainexus_cas_state=mock; Path=/api/auth/cas/callback; HttpOnly; Secure; SameSite=Lax' },
+        json: { authorizationUrl: 'https://sso.example.com/cas/login' },
+      })
+      if (p === '/api/auth/cas/callback') {
+        assert.match((await req.headerValue('cookie')) || '', /ainexus_cas_state=mock/)
+        return route.fulfill({
+          headers: { 'Set-Cookie': 'ainexus_cas_session=test; Path=/api/auth/cas/session; HttpOnly; Secure; SameSite=Strict' },
+          contentType: 'text/html', body: `<script>location.replace('/#cas_login=success')</script>`,
+        })
+      }
+      if (p === '/api/auth/cas/session' && req.method() === 'POST') {
+        assert.match((await req.headerValue('cookie')) || '', /ainexus_cas_session=test/)
+        return json({ username: 'alice', role: 'USER', token: 'test' })
+      }
+      if (p === '/api/auth/login') return json({ username: 'admin', role: 'ADMIN', token: 'admin-token' })
+      if (p.endsWith('/overview')) return json({ gateway: {}, userGroups: [], channels: [], usage: { tokens: 0, requests: 0, totalActiveUsers: 0 }, history: [] })
+      if (p.endsWith('/ads')) return json({ contact: { type: 'EMAIL', value: '' }, slots: [] })
+      if (p === '/api/console/forms/1') return json({ id: 1, title: '认证测试表单', status: 'PUBLISHED', fields: [], publishedVersion: 1 })
+      if (p.startsWith('/api/')) return json([])
+      const filename = path.resolve(root, p === '/' ? 'index.html' : p.slice(1))
+      if (!filename.startsWith(root + path.sep)) return route.abort()
+      const contentType = filename.endsWith('.js') ? 'application/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html'
+      try { await route.fulfill({ body: await fs.readFile(filename), contentType }) } catch { await route.abort() }
+    })
+
+    const button = name => page.getByRole('button', { name, exact: true })
+    for (const mask of [1, 2, 3, 5, 6, 7, 4]) {
+      Object.assign(settings, { passwordEnabled: !!(mask & 1), githubEnabled: !!(mask & 2), casEnabled: !!(mask & 4) })
+      await page.goto(home)
+      await page.locator('.login-panel form, .login-panel .github-login-entry').first().waitFor()
+      assert.equal(await page.getByPlaceholder('输入密码').isVisible(), settings.passwordEnabled)
+      assert.equal(await page.getByText('通过 GitHub 继续').isVisible(), settings.githubEnabled)
+      assert.equal(await page.getByText('统一认证登录').isVisible(), settings.casEnabled)
+      assert.equal(await button('管理员登录').isVisible(), !settings.passwordEnabled)
+    }
+    console.log('PASS all seven login method combinations')
+    await button('管理员登录').click()
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('test')
+    await button('登录控制台').click()
+    await button('系统设置').click()
+    const section = page.locator('.login-settings')
+    const toggle = name => section.locator('.el-switch').filter({ has: page.getByRole('switch', { name, exact: true }) }).click()
+    await toggle('统一认证')
+    await button('保存登录方式').click()
+    await page.getByText('请至少启用一种登录方式').waitFor()
+    assert.equal(saves, 0)
+    await toggle('账号密码')
+    await toggle('GitHub')
+    await toggle('统一认证')
+    await section.getByPlaceholder('https://sso.example.com/cas').fill('https://sso.example.com/cas')
+    await section.getByPlaceholder('https://ai.example.com').fill('https://ai.example.com')
+    await button('保存登录方式').click()
+    await page.getByText('登录方式已保存并即时生效').waitFor()
+    assert.equal(saves, 1)
+    assert.deepEqual(settings, { passwordEnabled: true, githubEnabled: true, casEnabled: true, casServerUrl: 'https://sso.example.com/cas', publicBaseUrl: 'https://ai.example.com', legacyBoundGithubOnly: false })
+    console.log('PASS administrator recovery, validation and saving independent switches')
+    await page.evaluate(() => localStorage.clear())
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(home + '?test=1#form=1')
+    await page.getByText('统一认证登录').waitFor()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    await page.getByText('统一认证登录').click()
+    await page.getByRole('heading', { name: '认证测试表单' }).waitFor()
+    assert.equal(new URL(page.url()).hash, '#form=1')
+    assert.equal(await page.evaluate(() => localStorage.getItem('ainexus.console.username')), 'alice')
+    assert.deepEqual(errors, [])
+    console.log('PASS mobile CAS login and return to shared form')
+  } finally { await browser.close() }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1 })

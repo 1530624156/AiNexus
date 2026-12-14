@@ -42,7 +42,6 @@ public class GatewayRuntimeSettingsService {
         row.setProtocolConversionEnabled(next.protocolConversionEnabled() ? 1 : 0);
         row.setMaxConcurrent(next.maxConcurrent()); row.setQueueCapacity(next.queueCapacity()); row.setQueueTimeoutSeconds(next.queueTimeoutSeconds());
         row.setNonStreamTimeoutSeconds(next.nonStreamTimeoutSeconds()); row.setStreamIdleTimeoutSeconds(next.streamIdleTimeoutSeconds()); row.setMaxPayloadMb(next.maxPayloadMb());
-        row.setGithubLoginOnly(next.githubLoginOnly() ? 1 : 0);
         row.setCrazyModeEnabled(next.crazyModeEnabled() ? 1 : 0);
         mapper.updateById(row);
         current = next;
@@ -58,7 +57,7 @@ public class GatewayRuntimeSettingsService {
         int streamIdleTimeout = nonNegative(request.streamIdleTimeoutSeconds(), "streamIdleTimeoutSeconds");
         int payload = positive(request.maxPayloadMb(), "maxPayloadMb");
         if (payload > 1024) throw BizException.badRequest("invalid_max_payload", "maxPayloadMb must be at most 1024");
-        return new Settings(accessUrls.getFirst().url(), accessUrls, Boolean.TRUE.equals(request.protocolConversionEnabled()), maxConcurrent, queueCapacity, queueTimeout, nonStreamTimeout, streamIdleTimeout, payload, Boolean.TRUE.equals(request.githubLoginOnly()), Boolean.TRUE.equals(request.crazyModeEnabled()));
+        return new Settings(accessUrls.getFirst().url(), accessUrls, Boolean.TRUE.equals(request.protocolConversionEnabled()), maxConcurrent, queueCapacity, queueTimeout, nonStreamTimeout, streamIdleTimeout, payload, Boolean.TRUE.equals(request.crazyModeEnabled()));
     }
 
     private List<AccessUrl> normalizeAccessUrls(List<AccessUrl> requestedAccessUrls, String legacyAccessUrl) {
@@ -113,7 +112,7 @@ public class GatewayRuntimeSettingsService {
         List<AccessUrl> accessUrls = readAccessUrls(row.getAccessUrls(), row.getAccessUrl());
         return new Settings(accessUrls.getFirst().url(), accessUrls, row.getProtocolConversionEnabled() != null && row.getProtocolConversionEnabled() == 1,
                 row.getMaxConcurrent(), row.getQueueCapacity(), defaultIfNull(row.getQueueTimeoutSeconds(), Settings.defaults().queueTimeoutSeconds()),
-                row.getNonStreamTimeoutSeconds(), row.getStreamIdleTimeoutSeconds(), row.getMaxPayloadMb(), row.getGithubLoginOnly() != null && row.getGithubLoginOnly() == 1,
+                row.getNonStreamTimeoutSeconds(), row.getStreamIdleTimeoutSeconds(), row.getMaxPayloadMb(),
                 row.getCrazyModeEnabled() != null && row.getCrazyModeEnabled() == 1);
     }
 
@@ -137,12 +136,12 @@ public class GatewayRuntimeSettingsService {
         }
     }
 
-    public record Update(String accessUrl, List<AccessUrl> accessUrls, Boolean protocolConversionEnabled, Integer maxConcurrent, Integer queueCapacity, Integer queueTimeoutSeconds, Integer nonStreamTimeoutSeconds, Integer streamIdleTimeoutSeconds, Integer maxPayloadMb, Boolean githubLoginOnly, Boolean crazyModeEnabled) { }
+    public record Update(String accessUrl, List<AccessUrl> accessUrls, Boolean protocolConversionEnabled, Integer maxConcurrent, Integer queueCapacity, Integer queueTimeoutSeconds, Integer nonStreamTimeoutSeconds, Integer streamIdleTimeoutSeconds, Integer maxPayloadMb, Boolean crazyModeEnabled) { }
     public record AccessUrl(String name, String url) { }
-    public record Settings(String accessUrl, List<AccessUrl> accessUrls, boolean protocolConversionEnabled, int maxConcurrent, int queueCapacity, int queueTimeoutSeconds, int nonStreamTimeoutSeconds, int streamIdleTimeoutSeconds, int maxPayloadMb, boolean githubLoginOnly, boolean crazyModeEnabled) {
+    public record Settings(String accessUrl, List<AccessUrl> accessUrls, boolean protocolConversionEnabled, int maxConcurrent, int queueCapacity, int queueTimeoutSeconds, int nonStreamTimeoutSeconds, int streamIdleTimeoutSeconds, int maxPayloadMb, boolean crazyModeEnabled) {
         static Settings defaults() {
             List<AccessUrl> accessUrls = List.of(new AccessUrl(DEFAULT_ACCESS_URL_NAME, "http://localhost:8080/v1"));
-            return new Settings(accessUrls.getFirst().url(), accessUrls, true, 0, 0, 60, 180, 0, 16, false, false);
+            return new Settings(accessUrls.getFirst().url(), accessUrls, true, 0, 0, 60, 180, 0, 16, false);
         }
     }
 }

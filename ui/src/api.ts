@@ -49,7 +49,8 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-export type LoginOptions = { githubLoginOnly: boolean }
+export type LoginOptions = { passwordEnabled: boolean; githubEnabled: boolean; casEnabled: boolean; legacyBoundGithubOnly: boolean }
+export type LoginSettings = LoginOptions & { casServerUrl: string; publicBaseUrl: string }
 let renewingSession: Promise<void> | null = null
 let sessionExpired = false
 
@@ -75,6 +76,7 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
     && !config._ainexusRenewed
     && !!storedValue(TOKEN_KEY)
     && !path.startsWith('/auth/login')
+    && !path.startsWith('/auth/cas/')
     && !path.startsWith('/auth/renew')
 
   if (!canRenew) {
@@ -111,9 +113,9 @@ export type UsageRankingPeriod = 'all' | 'day'
 export type UsageRanking = { rankings: UsageRank[]; totalTokens: number; totalUsers: number }
 export type TokenActivityDay = { date: string; totalTokens: number; requests: number }
 export type TokenActivity = { startDate: string; endDate: string; totalTokens: number; totalRequests: number; activeDays: number; days: TokenActivityDay[] }
-export type GatewaySettings = { accessUrl: string; accessUrls: OpenAiBaseUrl[]; protocolConversionEnabled: boolean; maxConcurrent: number; queueCapacity: number; queueTimeoutSeconds: number; nonStreamTimeoutSeconds: number; streamIdleTimeoutSeconds: number; maxPayloadMb: number; githubLoginOnly: boolean; crazyModeEnabled: boolean }
+export type GatewaySettings = { accessUrl: string; accessUrls: OpenAiBaseUrl[]; protocolConversionEnabled: boolean; maxConcurrent: number; queueCapacity: number; queueTimeoutSeconds: number; nonStreamTimeoutSeconds: number; streamIdleTimeoutSeconds: number; maxPayloadMb: number; crazyModeEnabled: boolean }
 export type GithubStarSettings = { enabled: boolean; repository?: string | null; publicBaseUrl?: string | null; oauthClientId?: string | null; oauthClientSecret?: string | null; dailyCheckTime?: string | null }
-export type GithubBinding = { enabled: boolean; repository?: string | null; bound: boolean; githubLogin?: string | null; starVerifiedAt?: string | null; refreshable?: boolean; accessTokenExpiresAt?: string | null; refreshTokenExpiresAt?: string | null }
+export type GithubBinding = { enabled: boolean; loginEnabled: boolean; repository?: string | null; bound: boolean; githubLogin?: string | null; starVerifiedAt?: string | null; refreshable?: boolean; accessTokenExpiresAt?: string | null; refreshTokenExpiresAt?: string | null }
 export type GithubStarIssue = { username: string; githubLogin?: string | null; reason: string }
 export type GithubStarCheckResult = { checkedUsers: number; verifiedBindings: number; disabledKeys: number; unverified: GithubStarIssue[] }
 export type Overview = { gateway: { activeUsers: number; streamingRequests: number; concurrent: number; maxConcurrent: number; waiting: number; queueCapacity: number }; userGroups: { name: string; active: number; limit: number }[]; channels: { id: number; name: string; provider: string; priority: number; active: number; limit: number; health: string }[]; usage: { tokens: number; requests: number; totalActiveUsers: number }; history: { time: string; concurrent: number; waiting: number; activeUsers: number; streams: number }[] }
@@ -149,12 +151,16 @@ export type RiskSummary = { todayEvents: number; pendingReview: number; categori
 export const authApi = {
   login: (body: { username: string; password: string }) => api.post<Session>('/auth/login', body),
   loginOptions: () => api.get<LoginOptions>('/auth/login-options'),
+  casAuthorize: () => api.get<{ authorizationUrl: string }>('/auth/cas/authorize'),
+  casSession: () => api.post<Session>('/auth/cas/session'),
   githubAuthorize: () => api.get<{ authorizationUrl: string }>('/console/github/login-authorize'),
   me: () => api.get<Omit<Session, 'token'>>('/auth/me'),
 }
 export const adminApi = {
   dashboard: () => api.get<{ todayRequests: number; todayErrors: number; enabledChannels: number }>('/admin/dashboard'),
   changeAdminPassword: (body: { currentPassword: string; newPassword: string; confirmPassword: string }) => api.post('/admin/system/change-password', body),
+  loginSettings: () => api.get<LoginSettings>('/admin/login-settings'),
+  updateLoginSettings: (body: Omit<LoginSettings, 'legacyBoundGithubOnly'>) => api.put<LoginSettings>('/admin/login-settings', body),
   githubStarSettings: () => api.get<GithubStarSettings>('/admin/github-star'),
   updateGithubStarSettings: (body: GithubStarSettings) => api.put<GithubStarSettings>('/admin/github-star', body),
   runGithubStarCheck: () => api.post<GithubStarCheckResult>('/admin/github-star/check'),

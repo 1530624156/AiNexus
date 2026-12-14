@@ -94,7 +94,7 @@ mvn -DskipTests spring-boot:run
 
 - 管理员添加题目与布局，通过上移/下移排序。支持文本、多行文本、数字、日期、单选、多选、下拉、标题、说明和分隔线；可配置必填、选项、字数/数值上下限并预览。
 - 「保存草稿」不改变当前公开版本；「发布」会创建不可变的新版本。「关闭收集」阻止后续填写，重新开放会发布新版本。历史答卷始终使用提交时的题目、选项和版本。
-- 发布后用户可从「表单中心」打开，或使用复制的 `#form={id}` 链接。必须登录，普通密码登录和 GitHub 登录均保留表单返回位置；不支持匿名填写或任意 HTML/JS 自定义组件。
+- 发布后用户可从「表单中心」打开，或使用复制的 `#form={id}` 链接。必须登录，账号密码、GitHub 和 CAS 登录均保留表单返回位置；不支持匿名填写或任意 HTML/JS 自定义组件。
 - 可限制每账号跨全部版本只提交一次。后端通过同一表单行的事务锁协调提交、发布和关闭；客户端旧版本提交被拒绝，需重新加载。
 - 后台支持分页、按上海时区自然日筛选和答卷详情。CSV 使用长表格式（每题一行）保留历史字段标签，含 UTF-8 BOM 并防护表格公式注入。每次最多导出 10,000 份答卷，生成内容同时受大小限制；超限需缩小日期范围。
 - 表单管理及答卷仅接受已登录的 ADMIN 会话，旧的静态 `Admin-Authorization` 不能访问表单管理接口；用户不能读取其他用户答案。
@@ -160,7 +160,7 @@ curl http://localhost:8080/v1/chat/completions \
 
 ### 接真实厂商
 
-1. 新数据库执行 `src/main/resources/sql/schema.sql`；已有数据库按版本顺序执行 `src/main/resources/sql/migration/` 中尚未执行的脚本。升级 GitHub Star 准入时，必须执行 `V15__github_oauth_refresh_tokens.sql`；升级 Token 用量统计口径时，必须执行 `V16__normalize_audit_token_accounting.sql`。升级 GitHub 登录前，先执行 `SELECT github_login, COUNT(*) FROM account_github_binding GROUP BY github_login HAVING COUNT(*) > 1` 确认不存在重复值，再执行 `V17__github_login_unique_binding.sql`。升级仅允许 GitHub 登录功能时，执行 `V18__github_login_only.sql`。启用用户组“允许调用时间”限制时，必须执行 `V19__user_group_allow_time.sql`。升级必填邮箱字段时，必须执行 `V27__account_email.sql`；存量账户会先获得占位邮箱，用户可在“账户设置”中自行维护。升级疯狂模式时，必须执行 `V28__gateway_crazy_mode.sql`；开启后会取消用户组和成员的 Token 配额、用户组并发限制。GitHub 登录仅允许已绑定系统账号的 GitHub 身份，登录时会刷新该绑定的 OAuth 凭据。若需要 GitHub OAuth 自动续期，还需在 GitHub OAuth App 的设置中开启 **Expire user authorization tokens**，然后让已绑定用户重新授权一次，以获取 refresh token。
+1. 新数据库执行 `src/main/resources/sql/schema.sql`；已有数据库按版本顺序执行 `src/main/resources/sql/migration/` 中尚未执行的脚本。升级 GitHub Star 准入时，必须执行 `V15__github_oauth_refresh_tokens.sql`；升级 Token 用量统计口径时，必须执行 `V16__normalize_audit_token_accounting.sql`。升级 GitHub 登录前，先执行 `SELECT github_login, COUNT(*) FROM account_github_binding GROUP BY github_login HAVING COUNT(*) > 1` 确认不存在重复值，再执行 `V17__github_login_unique_binding.sql`。升级登录方式时，按顺序执行包括 `V18__github_login_only.sql` 和 `V36__console_login_methods.sql` 在内的未执行迁移，配置步骤见第 5 节。启用用户组“允许调用时间”限制时，必须执行 `V19__user_group_allow_time.sql`。升级必填邮箱字段时，必须执行 `V27__account_email.sql`；存量账户会先获得占位邮箱，用户可在“账户设置”中自行维护。升级疯狂模式时，必须执行 `V28__gateway_crazy_mode.sql`；开启后会取消用户组和成员的 Token 配额、用户组并发限制。GitHub 登录仅允许已绑定系统账号的 GitHub 身份，登录时会刷新该绑定的 OAuth 凭据。若需要 GitHub OAuth 自动续期，还需在 GitHub OAuth App 的设置中开启 **Expire user authorization tokens**，然后让已绑定用户重新授权一次，以获取 refresh token。
 2. 一个渠道可绑定多个模型。例如 BigModel 对接智谱并绑定三个 GLM 模型：
    ```sql
    INSERT INTO channel
@@ -225,6 +225,20 @@ try (InputStream in = body.byteStream();
 - 管理员“用户”页面管理普通 `USER` 账号，新增时必须填写用户名、密码、确认密码和备注；密码最少 8 位，服务端再次校验两次密码一致。
 - 用户端 API Key 写入 `gateway_token.account_id`，创建与撤销后立即刷新 Token 缓存；明文 Key 仅在创建响应中返回一次。
 
+### 控制台登录方式与 CAS 2.0
+
+管理员在「系统设置 → 登录方式」中独立开关账号密码、GitHub 和统一认证，至少保留一种。保存后对新登录生效，已签发的会话仍按原有效期使用。关闭账号密码后，登录页保留「管理员登录」入口，仅允许管理员使用密码。
+
+- **升级**　已有数据库在部署新版前执行 `src/main/resources/sql/migration/V36__console_login_methods.sql`。若原先配置了 GitHub OAuth，迁移会保留 GitHub 登录。原“只允许使用 GitHub 登录”规则持续到首次保存新设置。要让已绑定用户也能用密码，同时开启「账号密码」和「GitHub」并保存。新库默认只开启账号密码。
+- **GitHub**　在「GitHub Star 准入」中保存公网根地址、OAuth Client ID 和 Client Secret，Star 准入可单独关闭。用户先在「账户设置」中绑定 GitHub，再使用 GitHub 登录。切换为仅 GitHub 登录前，请确保用户已完成绑定。关闭 GitHub 登录会同时关闭基于 GitHub 的会话续期，API Key 的 Star 准入规则保持不变。
+- **CAS 2.0**　先确认组织的 CAS 用户名与本地普通账号一一对应。系统从验票成功响应的 `cas:user` 读取用户名，区分大小写，只允许同名、启用的 `USER` 登录。不会自动注册、匹配邮箱或授予管理员权限。
+
+#### 配置 CAS
+
+1. 在 CAS 服务端注册 AiNexus 回调地址。以 `https://ai.example.com` 为例，允许 `https://ai.example.com/api/auth/cas/callback?state=<动态值>`。若使用正则匹配完整 service，可填写 `^https://ai\.example\.com/api/auth/cas/callback\?state=[a-f0-9-]{36}$`。请替换为实际域名，并保留动态 `state` 参数。
+2. 打开「统一认证 · CAS 2.0」，填写 CAS 服务地址（例如 `https://sso.example.com/cas`）和 AiNexus 根地址（例如 `https://ai.example.com`）。后者需与浏览器访问登录页的协议、域名和端口一致。生产环境使用 HTTPS，本机调试允许 `http://localhost` 或 `http://127.0.0.1`。反向代理需转发 `/api/auth/cas/` 下的请求、查询参数和 Cookie。
+3. 保存后先保留账号密码，在新浏览器会话中验证统一认证。浏览器访问 CAS 的 `/login`，网关通过 `/serviceValidate` 验票。网关需能访问该地址并信任其 TLS 证书。退出控制台只清除本地登录状态，CAS 服务端会话仍可能有效。
+
 ## 6. Admin 管理台
 
 ### 后端 Admin API
@@ -245,6 +259,7 @@ try (InputStream in = body.byteStream();
 | 用量统计 | `GET /api/admin/usage?user=&provider=&apiType=`，`GET /api/admin/usage/filters` |
 | 审计日志 | `GET /api/admin/logs?page=1&size=20&appName=&statusCode=`，`GET /api/admin/logs/{id}` |
 | 网关设置 | `GET/PUT /api/admin/gateway-settings` |
+| 登录方式 | `GET/PUT /api/admin/login-settings`，登录页通过 `GET /api/auth/login-options` 读取开关 |
 
 - 管理端“概览”通过 ECharts 展示实时活跃用户、流式请求、网关并发和等待队列，列出用户组与上游账号并发及健康状态；按今日、近 24 小时、近 7 天、近 30 天查看 Token/请求/用户总量和并发时间轴。并发历史为本机内存按分钟采样，网关重启后重新积累；用量聚合来自持久化审计日志。
 - 管理端“用量统计”支持按用户、供应商和 API 类型筛选，展示请求量、输入/输出/总/缓存 Token，并提供供应商、上游账号、模型组、模型、用户组、用户六个分布维度。V11 后的非流式响应会从上游 `usage` 字段记录真实 Token；流式或上游未返回 usage 时对应输出/缓存 Token 为 0。历史审计记录按原 `prompt_tokens` 回填输入和总 Token。

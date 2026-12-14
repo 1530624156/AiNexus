@@ -32,7 +32,7 @@ async function main() {
       const p = url.pathname
       if (p === '/api/auth/me') return json({ username: 'tester', role })
       if (p === '/api/auth/login') return json({ username: 'tester', role, token: 'test-token' })
-      if (p === '/api/auth/login-options') return json({ githubLoginOnly: false })
+      if (p === '/api/auth/login-options') return json({ passwordEnabled: true, githubEnabled: false, casEnabled: false })
       if (p.includes('advertisement') || p.includes('/ads')) return json({ contact: { type: 'EMAIL', value: '' }, slots: [] })
       if (p.endsWith('/release-notes')) return json([])
       if (p === '/api/console/forms') return json([form])
