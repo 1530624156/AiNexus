@@ -45,7 +45,6 @@ async function main() {
     let settings = { casServerUrl: '', publicBaseUrl: '', legacyBoundGithubOnly: false }
     let saves = 0
     const casLogin = 'https://sso.example.com/cas/login?service=' + encodeURIComponent(home + 'api/auth/cas/callback')
-    const pendingCookie = 'ainexus_cas_pending=1; Path=/api/auth/cas/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=600'
     await page.route(casLogin, route => route.fulfill({
       contentType: 'text/html', body: `<script>location.replace('${home}api/auth/cas/callback?ticket=ST-test')</script>`
     }))
@@ -61,16 +60,13 @@ async function main() {
         }
         return json(settings)
       }
-      if (p === '/api/auth/cas/authorize') return route.fulfill({
-        headers: { 'Set-Cookie': pendingCookie }, json: { authorizationUrl: casLogin },
-      })
+      if (p === '/api/auth/cas/authorize') return json({ authorizationUrl: casLogin })
       if (p === '/api/auth/cas/callback') {
         if (!new URL(req.url()).searchParams.get('ticket')) return route.fulfill({
-          headers: { 'Set-Cookie': pendingCookie },
           contentType: 'text/html', body: `<script>location.replace('${casLogin}')</script>`,
         })
         assert.equal(new URL(req.url()).search, '?ticket=ST-test')
-        assert.match((await req.headerValue('cookie')) || '', /ainexus_cas_pending=1/)
+        assert.equal(await req.headerValue('cookie'), null)
         return route.fulfill({
           headers: { 'Set-Cookie': 'ainexus_cas_session=test; Path=/api/auth/cas/session; HttpOnly; Secure; SameSite=Strict' },
           contentType: 'text/html', body: `<script>location.replace('/#cas_login=success')</script>`,
@@ -139,11 +135,15 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(home + '?test=0#cas_login=success')
     await page.getByText('统一认证会话已过期，请重新登录').waitFor()
-    await page.goto(home + 'api/auth/cas/callback', { waitUntil: 'commit' })
-    await page.getByRole('heading', { name: '模型广场', exact: true }).last().waitFor()
-    assert.equal(await page.evaluate(() => localStorage.getItem('ainexus.console.username')), 'alice')
-    assert.equal(page.url(), home)
-    console.log('PASS direct callback starts CAS login and enters the console without a prior login button click')
+    for (const query of ['?ticket=ST-test', '']) {
+      await page.evaluate(() => localStorage.clear())
+      await page.context().clearCookies()
+      await page.goto(home + 'api/auth/cas/callback' + query, { waitUntil: 'commit' })
+      await page.getByRole('heading', { name: '模型广场', exact: true }).last().waitFor()
+      assert.equal(await page.evaluate(() => localStorage.getItem('ainexus.console.username')), 'alice')
+      assert.equal(page.url(), home)
+      console.log('PASS direct CAS callback without prior cookies', query ? 'with ticket' : 'via CAS login')
+    }
     await page.evaluate(() => localStorage.clear())
     await page.context().clearCookies()
     await page.goto(home + '?test=1#form=1')

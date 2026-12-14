@@ -65,25 +65,29 @@ class CasLoginServiceTest {
 
     @AfterEach void stopCas() { server.stop(0); }
 
-    @Test void callbackUsesSameServiceAndIssuesLocalSession() throws Exception {
+    @Test void authorizeUsesFixedServiceWithoutSettingCookies() {
         var response = new MockHttpServletResponse();
         HttpUrl login = HttpUrl.get(controller.authorize(response).authorizationUrl());
         assertEquals("/cas/login", login.encodedPath());
-        String service = login.queryParameter("service");
-        assertEquals("https://ai.example.com/api/auth/cas/callback", service);
+        assertEquals("https://ai.example.com/api/auth/cas/callback", login.queryParameter("service"));
         assertEquals(Set.of("service"), login.queryParameterNames());
-        assertTrue(response.getHeader("Set-Cookie").startsWith("ainexus_cas_pending=1;"));
+        assertNull(response.getHeader("Set-Cookie"));
+    }
+
+    @Test void ticketOnlyCallbackValidatesAndIssuesSessionWithoutPriorRequestOrCookie() throws Exception {
         Account alice = account("alice", "USER", 1);
         when(accounts.findByUsername("alice")).thenReturn(alice);
         when(sessions.issue(alice)).thenReturn("signed.token");
-        var callback = new MockHttpServletResponse();
-        controller.callback("ST-a+b&c", "1", callback);
-        assertEquals(Set.of("service", "ticket"), validation.get().queryParameterNames());
-        assertEquals(service, validation.get().queryParameter("service"));
-        assertEquals("ST-a+b&c", validation.get().queryParameter("ticket"));
+        var callback = MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(get("/api/auth/cas/callback").param("ticket", "ST-a+b&c"))
+                .andExpect(status().isFound()).andReturn().getResponse();
         assertEquals("/#cas_login=success", callback.getRedirectedUrl());
-        assertTrue(callback.getHeader("Set-Cookie").contains("Max-Age=0"));
-        String handoff = callback.getHeaders("Set-Cookie").getLast();
+        assertNotNull(validation.get());
+        assertEquals(Set.of("service", "ticket"), validation.get().queryParameterNames());
+        assertEquals("https://ai.example.com/api/auth/cas/callback", validation.get().queryParameter("service"));
+        assertEquals("ST-a+b&c", validation.get().queryParameter("ticket"));
+        assertEquals(1, callback.getHeaders("Set-Cookie").size());
+        String handoff = callback.getHeader("Set-Cookie");
         assertTrue(handoff.contains("ainexus_cas_session=signed.token") && handoff.contains("SameSite=Strict")
                 && handoff.contains("HttpOnly") && handoff.contains("Secure") && handoff.contains("Max-Age=60"));
         when(sessions.verify("signed.token")).thenReturn(new ConsoleSessionService.SessionAccount(1L, "alice", "USER"));
@@ -103,22 +107,16 @@ class CasLoginServiceTest {
         var response = mvc.perform(request).andExpect(status().isFound()).andReturn().getResponse();
         assertEquals(cas.loginUrl(config), response.getRedirectedUrl());
         assertEquals("no-store", response.getHeader("Cache-Control"));
-        String cookie = response.getHeader("Set-Cookie");
-        assertTrue(cookie.startsWith("ainexus_cas_pending=1;") && cookie.contains("Path=/api/auth/cas/callback")
-                && cookie.contains("SameSite=Lax") && cookie.contains("HttpOnly") && cookie.contains("Max-Age=600"));
+        assertNull(response.getHeader("Set-Cookie"));
         assertNull(validation.get());
         verifyNoInteractions(accounts, sessions);
     }
 
-    @Test void rejectsUnsolicitedTicketAndDisabledCallbackBeforeContactingCas() throws Exception {
-        var response = new MockHttpServletResponse();
-        controller.callback("ST-1", null, response);
-        assertTrue(response.getRedirectedUrl().startsWith("/#cas_login_error="));
-        assertNull(response.getHeader("Set-Cookie"));
+    @Test void rejectsDisabledCallbackBeforeContactingCas() throws Exception {
         when(settings.requireCas()).thenThrow(BizException.forbidden("cas_login_disabled", "disabled"));
         for (String ticket : new String[]{null, "ST-1"}) {
-            response = new MockHttpServletResponse();
-            controller.callback(ticket, "1", response);
+            var response = new MockHttpServletResponse();
+            controller.callback(ticket, response);
             assertEquals("/#cas_login_error=disabled", response.getRedirectedUrl());
             assertNull(response.getHeader("Set-Cookie"));
         }
@@ -128,10 +126,10 @@ class CasLoginServiceTest {
 
     @Test void failedValidationDoesNotRestartLogin() throws Exception {
         var response = new MockHttpServletResponse();
-        controller.callback("ST-expired", "1", response);
+        controller.callback("ST-expired", response);
         assertNotNull(validation.get());
         assertTrue(response.getRedirectedUrl().startsWith("/#cas_login_error="));
-        assertTrue(response.getHeader("Set-Cookie").contains("Max-Age=0"));
+        assertNull(response.getHeader("Set-Cookie"));
         verifyNoInteractions(accounts, sessions);
     }
 

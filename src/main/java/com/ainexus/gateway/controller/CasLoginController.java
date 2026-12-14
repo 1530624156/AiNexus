@@ -25,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 @RequestMapping("/api/auth/cas")
 @RequiredArgsConstructor
 public class CasLoginController {
-    private static final String PENDING_COOKIE = "ainexus_cas_pending";
     private static final String SESSION_COOKIE = "ainexus_cas_session";
     private final LoginSettingsService settings;
     private final CasLoginService cas;
@@ -34,31 +33,21 @@ public class CasLoginController {
     @GetMapping("/authorize")
     public Authorize authorize(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        return new Authorize(startLogin(settings.requireCas(), response));
-    }
-
-    private String startLogin(LoginSettingsService.Settings config, HttpServletResponse response) {
-        // Both entry points must work without a prior visit to the SPA or a dynamic service URL.
-        setPendingCookie(response, config, true);
-        return cas.loginUrl(config);
+        return new Authorize(cas.loginUrl(settings.requireCas()));
     }
 
     @GetMapping("/callback")
     public void callback(@RequestParam(required = false) String ticket,
-                         @CookieValue(value = PENDING_COOKIE, required = false) String pending,
                          HttpServletResponse response) throws IOException {
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         try {
             var config = settings.requireCas();
             if (ticket == null || ticket.isBlank()) {
-                response.sendRedirect(startLogin(config, response));
+                response.sendRedirect(cas.loginUrl(config));
                 return;
             }
-            if (!"1".equals(pending)) {
-                throw BizException.unauthorized("cas_login_not_started", "请重新发起统一认证登录");
-            }
-            setPendingCookie(response, config, false);
+            // A CAS portal can send a ticket before the browser has ever visited AiNexus.
             Account account = cas.authenticate(config, ticket);
             // Transfer the session to the SPA without exposing a bearer token in the redirect URL.
             setSessionCookie(response, config, sessions.issue(account), 60);
@@ -66,13 +55,6 @@ public class CasLoginController {
         } catch (BizException e) {
             response.sendRedirect("/#cas_login_error=" + URLEncoder.encode(e.getMessage(), StandardCharsets.UTF_8));
         }
-    }
-
-    private void setPendingCookie(HttpServletResponse response, LoginSettingsService.Settings config, boolean pending) {
-        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(PENDING_COOKIE, pending ? "1" : "")
-                .path("/api/auth/cas/callback").httpOnly(true).sameSite("Lax")
-                .secure("https".equalsIgnoreCase(URI.create(config.publicBaseUrl()).getScheme()))
-                .maxAge(pending ? 600 : 0).build().toString());
     }
 
     @PostMapping("/session")
