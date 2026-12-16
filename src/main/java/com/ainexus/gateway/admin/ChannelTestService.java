@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
+import java.io.BufferedReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -49,6 +50,10 @@ public class ChannelTestService {
     private final UpstreamProtocolAdapter upstreamProtocolAdapter;
 
     public List<TestResult> test(Channel channel, List<ChannelModel> bindings, List<String> modelNames, String prompt) {
+        return test(channel, bindings, modelNames, prompt, false);
+    }
+
+    public List<TestResult> test(Channel channel, List<ChannelModel> bindings, List<String> modelNames, String prompt, boolean stream) {
         Map<String, ChannelModel> bindingByName = new LinkedHashMap<>();
         bindings.forEach(binding -> bindingByName.put(binding.getModelName(), binding));
         List<String> selected = modelNames == null || modelNames.isEmpty()
@@ -72,7 +77,7 @@ public class ChannelTestService {
                     .map(name -> CompletableFuture.supplyAsync(() -> {
                         permits.acquireUninterruptibly();
                         try {
-                            return testOne(channel, bindingByName.get(name), effectivePrompt);
+                            return testOne(channel, bindingByName.get(name), effectivePrompt, stream);
                         } finally {
                             permits.release();
                         }
@@ -82,7 +87,7 @@ public class ChannelTestService {
         }
     }
 
-    private TestResult testOne(Channel channel, ChannelModel binding, String prompt) {
+    private TestResult testOne(Channel channel, ChannelModel binding, String prompt, boolean stream) {
         long started = System.nanoTime();
         String publicModel = binding.getModelName();
         try {
@@ -91,14 +96,23 @@ public class ChannelTestService {
             ObjectNode requestBody = objectMapper.createObjectNode();
             requestBody.put("model", upstreamModel);
             requestBody.putArray("messages").addObject().put("role", "user").put("content", prompt);
-            requestBody.put("stream", false);
+            requestBody.put("stream", stream);
             byte[] source = objectMapper.writeValueAsBytes(requestBody);
-            UpstreamProtocolAdapter.AdaptedRequest adapted = upstreamProtocolAdapter.adaptRequest(source, false, route);
-            Request request = buildRequest(route, adapted);
+            UpstreamProtocolAdapter.AdaptedRequest adapted = upstreamProtocolAdapter.adaptRequest(source, stream, route);
+            Request request = buildRequest(route, adapted, stream);
 
             try (Response response = relayClient.newBuilder().callTimeout(45, TimeUnit.SECONDS).build()
                     .newCall(request).execute()) {
                 ResponseBody body = response.body();
+                if (stream && response.isSuccessful()) {
+                    try {
+                        StreamResult result = readStream(body, ChannelProtocol.parse(route.getProtocol()));
+                        return new TestResult(publicModel, upstreamModel, result.error() == null, response.code(),
+                                elapsedMs(started), result.error() == null ? result.text() : null, result.error());
+                    } catch (IOException e) {
+                        return new TestResult(publicModel, upstreamModel, false, response.code(), elapsedMs(started), null, safeMessage(e));
+                    }
+                }
                 byte[] bytes = body == null ? new byte[0] : body.bytes();
                 int latency = elapsedMs(started);
                 if (!response.isSuccessful()) {
@@ -115,10 +129,87 @@ public class ChannelTestService {
         }
     }
 
-    private Request buildRequest(ChannelRoute route, UpstreamProtocolAdapter.AdaptedRequest adapted) {
-        String path = StringUtils.hasText(route.getRequestPath()) ? route.getRequestPath() : adapted.defaultPath();
+    private StreamResult readStream(ResponseBody body, ChannelProtocol protocol) throws IOException {
+        if (body == null) return new StreamResult("", "Empty streaming response");
+        StringBuilder text = new StringBuilder();
+        StringBuilder data = new StringBuilder();
+        String event = "";
+        boolean completed = false;
+        try (BufferedReader reader = new BufferedReader(body.charStream())) {
+            String line;
+            boolean eof = false;
+            while (!eof) {
+                line = readBoundedLine(reader);
+                if (line == null) { eof = true; line = ""; }
+                if (!line.isEmpty()) {
+                    if (line.startsWith("data:")) {
+                        if (!data.isEmpty()) data.append('\n');
+                        String value = line.substring(5);
+                        data.append(value.startsWith(" ") ? value.substring(1) : value);
+                        if (data.length() > 1024 * 1024) throw new IOException("SSE event exceeds size limit");
+                    } else if (line.startsWith("event:")) {
+                        event = line.substring(6).trim();
+                    }
+                    continue;
+                }
+                if (!data.isEmpty()) {
+                    String payload = data.toString();
+                    if ("[DONE]".equals(payload.trim())) {
+                        completed = protocol == ChannelProtocol.OPENAI_COMPLETIONS;
+                        break;
+                    }
+                    JsonNode root = objectMapper.readTree(payload);
+                    if (root == null || !root.isObject()) throw new IOException("Invalid SSE event");
+                    String type = root.path("type").asText(event);
+                    if ("error".equals(type) || root.hasNonNull("error") || "response.failed".equals(type)
+                            || "response.incomplete".equals(type)) {
+                        JsonNode error = root.hasNonNull("error") ? root.path("error") : root.path("response").path("error");
+                        String message = error.path("message").asText("");
+                        if (!StringUtils.hasText(message)) message = payload;
+                        return new StreamResult("", preview(message.getBytes(StandardCharsets.UTF_8)));
+                    }
+                    String delta = protocol == ChannelProtocol.OPENAI_RESPONSES
+                            ? ("response.output_text.delta".equals(type) ? root.path("delta").asText("") : "")
+                            : root.path("choices").path(0).path("delta").path("content").asText("");
+                    if (text.length() < MAX_RESPONSE_PREVIEW) text.append(delta, 0, Math.min(delta.length(), MAX_RESPONSE_PREVIEW - text.length()));
+                    if (protocol == ChannelProtocol.OPENAI_RESPONSES && "response.completed".equals(type)) {
+                        completed = "completed".equals(root.path("response").path("status").asText());
+                        break;
+                    }
+                }
+                data.setLength(0);
+                event = "";
+            }
+        }
+        return completed ? new StreamResult(text.toString(), null)
+                : new StreamResult("", "Streaming response ended before completion");
+    }
+
+    private record StreamResult(String text, String error) { }
+
+    private String readBoundedLine(BufferedReader reader) throws IOException {
+        StringBuilder line = new StringBuilder();
+        int c;
+        while ((c = reader.read()) != -1) {
+            if (c == '\n') break;
+            if (c == '\r') {
+                reader.mark(1);
+                if (reader.read() != '\n') reader.reset();
+                break;
+            }
+            if (line.length() >= 1024 * 1024) throw new IOException("SSE line exceeds size limit");
+            line.append((char) c);
+        }
+        return c == -1 && line.isEmpty() ? null : line.toString();
+    }
+
+    private Request buildRequest(ChannelRoute route, UpstreamProtocolAdapter.AdaptedRequest adapted, boolean stream) {
+        boolean defaultPath = !StringUtils.hasText(route.getRequestPath());
+        String path = defaultPath ? adapted.defaultPath() : route.getRequestPath();
+        String baseUrl = route.getBaseUrl().replaceAll("/+$", "");
+        if (defaultPath && baseUrl.endsWith("/v1") && path.startsWith("/v1/")) path = path.substring(3);
         if (!path.startsWith("/")) path = "/" + path;
-        String url = route.getBaseUrl().replaceAll("/+$", "") + path;
+        String url = baseUrl + path;
         String authHeader = adapted.authHeader() == null ? route.getAuthHeader() : adapted.authHeader();
         String authPrefix = adapted.authPrefix() == null ? route.getAuthPrefix() : adapted.authPrefix();
         Request.Builder builder = new Request.Builder().url(url)
@@ -126,6 +217,7 @@ public class ChannelTestService {
                 .header(authHeader, authPrefix + route.getApiKey());
         if (adapted.anthropicVersion() != null) builder.header("anthropic-version", adapted.anthropicVersion());
         route.getExtraHeaders().forEach(builder::header);
+        if (stream) builder.header("Accept", "text/event-stream");
         return builder.build();
     }
 

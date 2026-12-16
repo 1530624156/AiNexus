@@ -62,7 +62,7 @@ public class AdminChannelController {
                 channel.getProtocol(), channel.getProtocolConfig());
     }
 
-    /** 对当前已保存渠道的一个或多个绑定模型发起实际非流式对话测试。 */
+    /** 对当前已保存渠道的一个或多个绑定模型发起实际对话测试。 */
     @PostMapping("/{id}/test")
     public List<ChannelTestService.TestResult> test(@PathVariable Long id,
                                                      @RequestBody(required = false) ChannelTestRequest request) {
@@ -71,7 +71,7 @@ public class AdminChannelController {
                 .eq(ChannelModel::getChannelId, id).eq(ChannelModel::getStatus, 1).orderByAsc(ChannelModel::getModelName));
         try {
             return channelTestService.test(channel, bindings, request == null ? null : request.modelNames(),
-                    request == null ? null : request.prompt());
+                    request == null ? null : request.prompt(), request != null && Boolean.TRUE.equals(request.stream()));
         } catch (IllegalArgumentException e) {
             throw BizException.badRequest("invalid_channel_test", e.getMessage());
         }
@@ -227,7 +227,7 @@ public class AdminChannelController {
 
     public record ModelDiscoveryRequest(@NotBlank String baseUrl, @NotBlank String apiKey, String protocol,
                                         String protocolConfig) { }
-    public record ChannelTestRequest(List<String> modelNames, String prompt) { }
+    public record ChannelTestRequest(List<String> modelNames, String prompt, Boolean stream) { }
     public record ChannelUpsertRequest(@NotBlank String name, String provider, String protocol, List<String> supportedProtocols,
                                        String protocolConfig, @NotBlank String baseUrl, String apiKey, Integer priority, Integer weight,
                                        Integer maxConcurrent, String defaultTestModel, Integer status, String remark,
