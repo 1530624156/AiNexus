@@ -72,7 +72,9 @@ gateway:
     # OkHttp 连接池: 网关需同时持有大量上游长连接
     # Two relay clients share one pool; retain only a bounded number of idle upstream sockets.
     pool-max-idle: 32
-    pool-keep-alive-seconds: 120
+    # 中转/反向代理通常约 30s 关闭空闲连接；保持更短的空闲复用时间，
+    # 避免复用已被对端静默回收的连接导致请求体写入超时。
+    pool-keep-alive-seconds: 20
     connect-timeout-ms: 10000
     read-timeout-ms: 180000
     # SSE 流式专用: 0 = 不超时, 由上游/客户端断开自然结束

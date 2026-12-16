@@ -59,7 +59,11 @@ public class GatewayProperties {
     @Data
     public static class HttpClient {
         private int poolMaxIdle = 64;
-        private long poolKeepAliveSeconds = 300;
+        /**
+         * 上游空闲连接保留时间。应短于上游/中间代理的 keep-alive 空闲超时，
+         * 否则复用的连接可能在下一次大请求写入时被静默断开并等待写超时。
+         */
+        private long poolKeepAliveSeconds = 20;
         private long connectTimeoutMs = 10000;
         private long readTimeoutMs = 180000;
         /** SSE 流式调用总时长上限, 0 = 不设上限(由上游/客户端断开自然结束) */

@@ -291,6 +291,12 @@ try (InputStream in = body.byteStream();
 3. 检查 `gateway_runtime_setting` 的 `max_concurrent` / `queue_capacity` / `queue_timeout_seconds` 与用户组的 `max_concurrent`：全局 15/队列 3 这种配置在 4 个以上活跃会话时就会批量 `429 rate_limit_exceeded`。队列超时应按调用方的可接受等待时间设置，默认 60 秒。
 4. `stream_idle_timeout_seconds = 0` 表示流式永不超时：上游接受连接后不吐数据时，连接和渠道许可会被一直占住。许可会续租以避免突破并发上限，但连接仍会耗用容量；生产建议 120–180 秒。
 
+#### 排障：短请求正常，大请求间歇性 60 秒后 502
+
+上游或中转站通常会在约 30 秒后关闭空闲的 HTTP keep-alive 连接；若网关保留空闲连接的时间更长，可能复用已被对端静默回收的连接，流式请求会在向上游写入约 100KB+ 请求体时阻塞到 60 秒 `writeTimeout`，最终返回 `upstream_io_error`（阶段会显示为等待上游响应，但实际可能卡在请求体写入）。后台渠道测试通常只发送很小的请求，不能覆盖此场景。
+
+`gateway.http-client.pool-keep-alive-seconds` 应配置为小于上游空闲 keep-alive 超时（默认 20 秒）。若仍复现，可先用直连与经网关的相同请求在空闲 40 秒前后做对照，并检查网关到上游之间是否存在独立的连接回收策略。
+
 ### Vue 管理台
 
 前端位于 `ui/`，使用 Vue 3 Composition API、TypeScript、Vite、Element Plus 和 Axios：
