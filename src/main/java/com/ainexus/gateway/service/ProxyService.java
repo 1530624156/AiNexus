@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -106,6 +105,9 @@ public class ProxyService {
             gatewayConcurrencyService.checkCancelled();
             ChannelRoute channel = channels.get(i);
             boolean isLast = (i == channels.size() - 1);
+            request.removeAttribute("ainexus.audit.ioDiagnostic");
+            request.removeAttribute("ainexus.audit.upstreamStatusCode");
+            request.removeAttribute("ainexus.audit.firstTokenMs");
             ChannelConcurrencyService.Permit permit = channelConcurrencyService.tryAcquire(channel);
             if (permit == null) {
                 log.debug("[relay] channel '{}' reached max concurrent {}, failover{}",
@@ -133,14 +135,17 @@ public class ProxyService {
                         e.statusCode > 0 ? " HTTP " + e.statusCode : "",
                         isLast ? " exhausted" : " to next");
                 if (isLast && !response.isCommitted()) {
+                    if (e.diagnostic != null) request.setAttribute("ainexus.audit.ioDiagnostic", e.diagnostic);
                     ErrorResponses.write(response, 502, "upstream_error", "all_channels_failed",
                             "All upstream channels failed for model: " + channel.getModelName());
                 }
             } catch (IOException e) {
                 gatewayConcurrencyService.checkCancelled();
                 // 流式中途断开/写回失败: 响应此时必然已开始提交, 无法再切渠道, 只能终止
-                channelCircuitBreakerService.recordFailure(channel, e.getMessage());
-                log.warn("[relay] channel '{}' interrupted: {}", channel.getChannelName(), e.toString());
+                channelCircuitBreakerService.recordFailure(channel, "relay_io_error");
+                request.setAttribute("ainexus.audit.ioDiagnostic", ioDiagnostic(e, "response_relay_io", clientBody, stream,
+                        (Integer) request.getAttribute("ainexus.audit.upstreamStatusCode")));
+                log.warn("[relay] channel '{}' interrupted during response transfer", channel.getChannelName());
                 throw e;
             }
         }
@@ -205,7 +210,8 @@ public class ProxyService {
             }
         } catch (IOException e) {
             gatewayConcurrencyService.checkCancelled();
-            throw new RetryableUpstreamException("connect fail: " + e.getMessage(), -1);
+            throw new RetryableUpstreamException("upstream_io_error", -1,
+                    ioDiagnostic(e, "awaiting_upstream_response", adapted.body(), stream, null));
         }
 
         // 上游已响应、但尚未向下游写任何字节: 若状态可重试且不是最后渠道, 放弃本次尝试走容灾
@@ -214,10 +220,8 @@ public class ProxyService {
         request.setAttribute("ainexus.audit.firstTokenMs", (System.nanoTime() - upstreamStartedAt) / 1_000_000);
         if (isRetryableStatus(code)) {
             if (!isLastCandidate) {
-                String snippet = drainSnippet(upstream, 512);
                 upstream.close();
-                throw new RetryableUpstreamException(
-                        snippet.isEmpty() ? "HTTP " + code : "HTTP " + code + " body=" + snippet, code);
+                throw new RetryableUpstreamException("HTTP " + code, code, null);
             }
             // 最后候选的错误需原样回传，但仍计入熔断。
             channelCircuitBreakerService.recordFailure(channel, "HTTP " + code);
@@ -432,30 +436,37 @@ public class ProxyService {
         return code >= 500 || code == 429;
     }
 
-    /** 读取上游响应体前 maxBytes 字节用于日志(仅在容灾切换前调用) */
-    private String drainSnippet(Response response, int maxBytes) {
-        try {
-            ResponseBody body = response.body();
-            if (body == null) {
-                return "";
-            }
-            byte[] buf = new byte[maxBytes];
-            try (InputStream in = body.byteStream()) {
-                int n = in.read(buf);
-                return n > 0 ? new String(buf, 0, n, StandardCharsets.UTF_8) : "";
-            }
-        } catch (Exception e) {
-            return "";
+    /** Only fixed labels and structural counts are permitted in audit diagnostics. */
+    private String ioDiagnostic(IOException error, String stage, byte[] body, boolean stream, Integer status) {
+        String category = "io_error";
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.net.SocketTimeoutException) { category = "timeout"; break; }
+            if (cause instanceof java.net.UnknownHostException) { category = "dns"; break; }
+            if (cause instanceof javax.net.ssl.SSLException) { category = "tls"; break; }
+            if (cause instanceof java.net.ConnectException) { category = "connect"; break; }
+            if (cause.getCause() == cause) break;
         }
+        int messages = -1;
+        int tools = -1;
+        try {
+            JsonNode root = objectMapper.readTree(body);
+            if (root != null && root.path("messages").isArray()) messages = root.path("messages").size();
+            if (root != null && root.path("tools").isArray()) tools = root.path("tools").size();
+        } catch (IOException ignored) { }
+        return "upstream_io category=" + category + " stage=" + stage + " stream=" + stream
+                + " http_status=" + (status == null ? "unknown" : status)
+                + " body_bytes=" + body.length + " messages=" + messages + " tools=" + tools;
     }
 
     /** 可重试的上游异常(连接失败 / 5xx / 429, 且发生在向下游写任何字节之前) */
     private static class RetryableUpstreamException extends IOException {
         final int statusCode;
+        final String diagnostic;
 
-        RetryableUpstreamException(String message, int statusCode) {
+        RetryableUpstreamException(String message, int statusCode, String diagnostic) {
             super(message);
             this.statusCode = statusCode;
+            this.diagnostic = diagnostic;
         }
     }
 }

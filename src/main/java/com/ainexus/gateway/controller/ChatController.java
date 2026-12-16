@@ -142,8 +142,11 @@ public class ChatController {
                     (Long) request.getAttribute("ainexus.audit.cacheTokens"), resolveStatus(response, failure),
                     (Integer) request.getAttribute("ainexus.audit.upstreamStatusCode"), latencyMs,
                     (Long) request.getAttribute("ainexus.audit.firstTokenMs"), (Long) request.getAttribute("ainexus.audit.queueMs"), (Long) request.getAttribute("ainexus.audit.upstreamLatencyMs"),
-                    failure instanceof BizException biz ? biz.getCode() : failure == null ? null : "gateway_error",
-                    failure == null ? null : failure.getMessage()), auditStarted);
+                     request.getAttribute("ainexus.audit.ioDiagnostic") != null ? "upstream_io_error"
+                             : failure instanceof BizException biz ? biz.getCode() : failure == null ? null : "gateway_error",
+                     request.getAttribute("ainexus.audit.ioDiagnostic") != null
+                             ? (String) request.getAttribute("ainexus.audit.ioDiagnostic")
+                             : failure == null ? null : failure.getMessage()), auditStarted);
         }
     }
 
