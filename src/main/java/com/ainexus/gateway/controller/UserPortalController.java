@@ -5,12 +5,10 @@ import com.ainexus.gateway.auth.ConsoleSessionService;
 import com.ainexus.gateway.common.BizException;
 import com.ainexus.gateway.common.UsageTimeRange;
 import com.ainexus.gateway.entity.Account;
-import com.ainexus.gateway.entity.RequestAuditLog;
 import com.ainexus.gateway.entity.Token;
 import com.ainexus.gateway.mapper.AccountMapper;
 import com.ainexus.gateway.mapper.RequestAuditLogMapper;
 import com.ainexus.gateway.mapper.TokenMapper;
-import com.ainexus.gateway.service.AuditLogService;
 import com.ainexus.gateway.service.GatewayRuntimeSettingsService;
 import com.ainexus.gateway.service.ModelAuthorizationService;
 import com.ainexus.gateway.service.RouteCacheService;
@@ -46,6 +44,7 @@ import java.util.Map;
 @RequestMapping("/api/console")
 @RequiredArgsConstructor
 public class UserPortalController {
+    private static final ZoneId AUDIT_ZONE = ZoneId.of("Asia/Shanghai");
     private final RouteCacheService routeCacheService;
     private final AccountMapper accountMapper;
     private final TokenMapper tokenMapper;
@@ -118,36 +117,49 @@ public class UserPortalController {
                                                             @RequestParam(defaultValue = "today") String range,
                                                             @RequestParam(required = false) LocalDate startDate,
                                                             @RequestParam(required = false) LocalDate endDate) {
-        UsageTimeRange window = UsageTimeRange.resolve(range, startDate, endDate, LocalDateTime.now(ZoneId.of("Asia/Shanghai")));
+        UsageTimeRange window = accountWindow(range, startDate, endDate);
         return requestAuditLogMapper.modelUsageByKey(account(request).id(), window.start(), window.end());
     }
 
     @GetMapping("/usage")
-    public UsageView usage(HttpServletRequest request, @RequestParam(required = false) String apiKey, @RequestParam(required = false) String model) {
+    public UsageView usage(HttpServletRequest request,
+                           @RequestParam(required = false) String apiKey,
+                           @RequestParam(required = false) String model,
+                           @RequestParam(defaultValue = "all") String range,
+                           @RequestParam(required = false) LocalDate startDate,
+                           @RequestParam(required = false) LocalDate endDate) {
         Long accountId = account(request).id();
-        List<RequestAuditLog> rows = requestAuditLogMapper.selectList(new LambdaQueryWrapper<RequestAuditLog>()
-                .eq(RequestAuditLog::getAccountId, accountId)
-                .ne(RequestAuditLog::getStatusCode, AuditLogService.STATUS_PENDING)
-                .eq(apiKey != null && !apiKey.isBlank(), RequestAuditLog::getAppName, apiKey)
-                .eq(model != null && !model.isBlank(), RequestAuditLog::getRequestModel, model));
-        long requests = rows.size(); long errors = rows.stream().filter(row -> row.getStatusCode() >= 400).count();
-        long input = sum(rows, RequestAuditLog::getInputTokens); long output = sum(rows, RequestAuditLog::getOutputTokens);
-        long total = sum(rows, RequestAuditLog::getTotalTokens); long cache = sum(rows, RequestAuditLog::getCacheTokens);
-        List<String> apiKeys = tokenMapper.selectList(new LambdaQueryWrapper<Token>().eq(Token::getAccountId, accountId)).stream().map(Token::getAppName).toList();
-        List<String> models = requestAuditLogMapper.selectList(new LambdaQueryWrapper<RequestAuditLog>().eq(RequestAuditLog::getAccountId, accountId)).stream().map(RequestAuditLog::getRequestModel).filter(java.util.Objects::nonNull).distinct().sorted().toList();
-        return new UsageView(requests, errors, input, output, total, cache, cacheHitRate(input, cache), apiKeys, models, userQuotaService.quotas(accountId));
+        UsageTimeRange window = accountWindow(range, startDate, endDate);
+        var totals = requestAuditLogMapper.accountUsage(accountId, apiKey, model, window.start(), window.end());
+        List<String> apiKeys = tokenMapper.selectList(new LambdaQueryWrapper<Token>()
+                        .select(Token::getAppName).eq(Token::getAccountId, accountId))
+                .stream().map(Token::getAppName).toList();
+        return new UsageView(totals.requests(), totals.errors(), totals.inputTokens(), totals.outputTokens(),
+                totals.totalTokens(), totals.cacheTokens(), cacheHitRate(totals.inputTokens(), totals.cacheTokens()),
+                apiKeys, requestAuditLogMapper.accountModels(accountId), userQuotaService.quotas(accountId));
     }
 
     @GetMapping("/token-activity")
     public DailyTokenActivityService.Activity tokenActivity(HttpServletRequest request,
                                                             @RequestParam(required = false) String apiKey,
                                                             @RequestParam(required = false) String model,
-                                                            @RequestParam(required = false) java.time.LocalDate endDate) {
-        ConsoleSessionService.SessionAccount account = account(request);
-        return dailyTokenActivityService.activity(DailyTokenActivityService.Filter.account(account.id(), apiKey, model), endDate);
+                                                            @RequestParam(defaultValue = "all") String range,
+                                                            @RequestParam(required = false) LocalDate startDate,
+                                                            @RequestParam(required = false) LocalDate endDate) {
+        var filter = DailyTokenActivityService.Filter.account(account(request).id(), apiKey, model);
+        if ("all".equals(range)) {
+            // Preserve the original 52-week calendar and its optional historical end date.
+            return dailyTokenActivityService.activity(filter, endDate == null ? LocalDate.now(AUDIT_ZONE) : endDate);
+        }
+        UsageTimeRange window = accountWindow(range, startDate, endDate);
+        return dailyTokenActivityService.activityBetween(filter, window.start(), window.end());
     }
 
-    private long sum(List<RequestAuditLog> rows, java.util.function.Function<RequestAuditLog, Long> field) { return rows.stream().map(field).filter(java.util.Objects::nonNull).mapToLong(Long::longValue).sum(); }
+    private UsageTimeRange accountWindow(String range, LocalDate startDate, LocalDate endDate) {
+        return "all".equals(range) ? new UsageTimeRange(null, null)
+                : UsageTimeRange.resolve(range, startDate, endDate, LocalDateTime.now(AUDIT_ZONE));
+    }
+
     private double cacheHitRate(long inputTokens, long cacheTokens) { long totalPromptTokens = inputTokens + cacheTokens; return totalPromptTokens <= 0 ? 0D : Math.round(cacheTokens * 10_000D / totalPromptTokens) / 100D; }
     private ConsoleSessionService.SessionAccount account(HttpServletRequest request) { return (ConsoleSessionService.SessionAccount) request.getAttribute(ConsoleAuthInterceptor.ATTRIBUTE); }
     private Account currentUserAccount(HttpServletRequest request) {

@@ -102,6 +102,9 @@ export type Channel = { id: number; name: string; provider: string; protocol: st
 export type AuditLog = { id: number; requestId?: string; appName?: string; apiKeyName?: string; userName?: string; userGroupNames?: string; modelGroupNames?: string; requestModel?: string; upstreamModel?: string; targetChannel?: string; provider?: string; upstreamAccount?: string; apiType?: string; stream?: number; upstreamEndpoint?: string; protocolPath?: string; inputTokens?: number; outputTokens?: number; totalTokens?: number; cacheTokens?: number; statusCode: number; upstreamStatusCode?: number; latencyMs: number; firstTokenMs?: number; queueMs?: number; upstreamLatencyMs?: number; errorCode?: string; errorMsg?: string; createTime: string }
 export type ApiKey = { id: number; appName: string; tokenMasked: string; status: number; remark?: string | null; createTime?: string }
 export type ModelUsage = { appName: string | null; model: string; requests: number; totalTokens: number }
+export type UsageWindow = { range: string; startDate?: string; endDate?: string }
+export type PersonalUsageFilter = UsageWindow & { apiKey?: string; model?: string }
+export type PersonalUsage = UsageTotals & { errors: number; apiKeys: string[]; models: string[]; quotas: Quota[] }
 export type OpenAiBaseUrl = { name: string; url: string }
 export type ModelCatalog = { baseUrl: string; accessUrls?: OpenAiBaseUrl[]; models: string[] }
 export type UsageTotals = { requests: number; inputTokens: number; outputTokens: number; totalTokens: number; cacheTokens: number; cacheHitRate: number }
@@ -224,7 +227,9 @@ export const portalApi = {
   createKey: (body: { remark?: string }) => api.post<{ id: number; token: string; remark?: string }>('/console/api-keys', body),
   deleteKey: (id: number) => api.delete(`/console/api-keys/${id}`),
   updateKeyStatus: (id: number, status: number) => api.patch(`/console/api-keys/${id}/status`, { status }),
-  modelUsage: (params: { range: string; startDate?: string; endDate?: string }, signal: AbortSignal) =>
+  usage: (params: PersonalUsageFilter, signal: AbortSignal) => api.get<PersonalUsage>('/console/usage', { params, signal }),
+  tokenActivity: (params: PersonalUsageFilter, signal: AbortSignal) => api.get<TokenActivity>('/console/token-activity', { params, signal }),
+  modelUsage: (params: UsageWindow, signal: AbortSignal) =>
     api.get<ModelUsage[]>('/console/usage/models', { params, signal }),
   usageRanking: (period: UsageRankingPeriod = 'all') => api.get<UsageRanking>('/console/usage-ranking', { params: { period } }),
   changePassword: (body: { currentPassword: string; newPassword: string; confirmPassword: string }) => api.post('/console/change-password', body),

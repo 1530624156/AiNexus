@@ -22,13 +22,18 @@ public class DailyTokenActivityService {
     public Activity activity(Filter filter, LocalDate startDate, LocalDate endDate) {
         LocalDate start = startDate == null ? LocalDate.now().minusDays(363) : startDate;
         LocalDate end = endDate == null ? LocalDate.now() : endDate;
+        return activityBetween(filter, start.atStartOfDay(), end.plusDays(1).atStartOfDay());
+    }
+
+    public Activity activityBetween(Filter filter, LocalDateTime start, LocalDateTime end) {
         List<Day> days = auditMapper.dailyTokenActivity(filter.accountId(), filter.username(), filter.appName(),
-                        filter.requestModel(), filter.provider(), filter.apiType(), start.atStartOfDay(), end.plusDays(1).atStartOfDay()).stream()
+                        filter.requestModel(), filter.provider(), filter.apiType(), start, end).stream()
                 .map(row -> new Day(row.day().toString(), row.totalTokens(), row.requests()))
                 .toList();
         long totalTokens = days.stream().mapToLong(Day::totalTokens).sum();
         long totalRequests = days.stream().mapToLong(Day::requests).sum();
-        return new Activity(start.toString(), end.toString(), totalTokens, totalRequests, days.size(), days);
+        LocalDate lastDay = end.isAfter(start) ? end.minusNanos(1).toLocalDate() : start.toLocalDate();
+        return new Activity(start.toLocalDate().toString(), lastDay.toString(), totalTokens, totalRequests, days.size(), days);
     }
 
     public record Filter(Long accountId, String username, String appName, String requestModel, String provider, String apiType) {

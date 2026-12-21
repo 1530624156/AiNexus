@@ -222,7 +222,8 @@ try (InputStream in = body.byteStream();
 - 密码以 PBKDF2-HMAC-SHA256 哈希保存，登录会话为 12 小时签名令牌；禁用账号后会话在下一次请求立即失效。
 - 管理员端包含：概览、账号池、模型组、用户、用户组、用户反馈、用量统计、使用排行榜、调用日志、风险复核、更新日志、发信日志、赞助记录、网关设置、系统设置。管理员可在顶部切换至用户端。系统设置中可配置商业广告位与全局招商联系方式。
 - 用户端包含：模型广场、API Keys、用量统计、使用排行榜、赞助支持、意见反馈、更新日志、账户设置，并在主内容区右上角与侧边栏底部展示商业广告位；登录页在左侧功能列表下方展示广告位。普通用户无法访问 `/api/admin/**`。
-- 用户端“用量统计”仅展示本人各模型的用量和占比。默认统计今日全部 API Key 的调用次数，可切换到单个 Key 或按 Token 用量计算。占比以所选时段和 Key 下所有模型的对应总量为分母，包含已结束的失败请求，排除处理中和没有模型名称的记录。`GET /api/console/usage/models` 按登录账户查询，支持 `range=today|24h|week|month|30d|custom`。自定义区间传入 `startDate` 和 `endDate`（`YYYY-MM-DD`，北京时间，含首尾两天，最长两年）。已有数据库可执行 `V37__audit_account_created_index.sql` 加速查询。
+- 用户端“用量统计”默认显示本人全部历史用量，可按 API Key、模型和时间筛选请求量、异常调用、输入/输出/总/缓存 Token 和缓存命中率。模型占比可按调用次数或 Token 用量计算，分母为所选时段和 Key 下所有具名模型的对应总量。选择单个模型后仍保留该模型在全部模型中的占比。已结束的失败请求计入请求量，处理中请求不计入统计。
+- 选择“全部时间”时，每日 Token 活跃度展示最近 52 周。其他时间范围按所选区间展示。个人和用户组共享配额始终按当前周期计算。`GET /api/console/usage`、`GET /api/console/usage/models` 和 `GET /api/console/token-activity` 均支持 `range=all|today|24h|week|month|30d|custom`。自定义区间传入 `startDate` 和 `endDate`（`YYYY-MM-DD`，北京时间，含首尾两天，最长两年）。已有数据库可执行 `V37__audit_account_created_index.sql` 加速查询。
 - 管理员“用户”页面管理普通 `USER` 账号，新增时必须填写用户名、密码、确认密码和备注；密码最少 8 位，服务端再次校验两次密码一致。
 - 用户端 API Key 写入 `gateway_token.account_id`，创建与撤销后立即刷新 Token 缓存；明文 Key 仅在创建响应中返回一次。
 

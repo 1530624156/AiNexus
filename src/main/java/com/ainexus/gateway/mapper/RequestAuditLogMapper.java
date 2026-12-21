@@ -26,13 +26,28 @@ public interface RequestAuditLogMapper extends BaseMapper<RequestAuditLog> {
             + "COUNT(DISTINCT account_id) AS activeUsers FROM request_audit_log WHERE " + COMPLETED_ONLY + " AND create_time >= #{start}")
     AuditOverviewSummary overviewSince(@Param("start") LocalDateTime start);
 
-    @Select("SELECT app_name AS appName, request_model AS model, COUNT(*) AS requests, "
+    String ACCOUNT_USAGE_WHERE = " WHERE account_id = #{accountId} AND " + COMPLETED_ONLY
+            + "<if test='start != null'> AND create_time &gt;= #{start} AND create_time &lt; #{end}</if> ";
+
+    @Select("<script>SELECT app_name AS appName, request_model AS model, COUNT(*) AS requests, "
             + "COALESCE(SUM(total_tokens), 0) AS totalTokens FROM request_audit_log "
-            + "WHERE account_id = #{accountId} AND " + COMPLETED_ONLY
-            + " AND create_time >= #{start} AND create_time < #{end} AND TRIM(request_model) != '' "
-            + "GROUP BY app_name, request_model")
+            + ACCOUNT_USAGE_WHERE + "AND TRIM(request_model) != '' GROUP BY app_name, request_model</script>")
     List<ModelUsage> modelUsageByKey(@Param("accountId") Long accountId, @Param("start") LocalDateTime start,
                                     @Param("end") LocalDateTime end);
+
+    @Select("<script>SELECT COUNT(*) AS requests, COUNT(CASE WHEN status_code &gt;= 400 THEN 1 END) AS errors, "
+            + "COALESCE(SUM(input_tokens), 0) AS inputTokens, COALESCE(SUM(output_tokens), 0) AS outputTokens, "
+            + "COALESCE(SUM(total_tokens), 0) AS totalTokens, COALESCE(SUM(cache_tokens), 0) AS cacheTokens "
+            + "FROM request_audit_log" + ACCOUNT_USAGE_WHERE
+            + "<if test='appName != null and appName != \"\"'> AND app_name = #{appName}</if>"
+            + "<if test='model != null and model != \"\"'> AND request_model = #{model}</if></script>")
+    AccountUsage accountUsage(@Param("accountId") Long accountId, @Param("appName") String appName,
+                              @Param("model") String model, @Param("start") LocalDateTime start,
+                              @Param("end") LocalDateTime end);
+
+    @Select("SELECT DISTINCT request_model FROM request_audit_log WHERE account_id = #{accountId} "
+            + "AND " + COMPLETED_ONLY + " AND TRIM(request_model) != '' ORDER BY request_model")
+    List<String> accountModels(@Param("accountId") Long accountId);
 
     @Select("<script>SELECT COUNT(*) AS requests, COALESCE(SUM(input_tokens), 0) AS inputTokens, "
             + "COALESCE(SUM(output_tokens), 0) AS outputTokens, COALESCE(SUM(total_tokens), 0) AS totalTokens, "
@@ -78,6 +93,7 @@ public interface RequestAuditLogMapper extends BaseMapper<RequestAuditLog> {
 
     record AuditOverviewSummary(long requests, long totalTokens, long activeUsers) { }
     record ModelUsage(String appName, String model, long requests, long totalTokens) { }
+    record AccountUsage(long requests, long errors, long inputTokens, long outputTokens, long totalTokens, long cacheTokens) { }
     record AuditUsageTotals(long requests, long inputTokens, long outputTokens, long totalTokens, long cacheTokens) { }
     record AuditUsageDistribution(String dimension, String name, long requests, long inputTokens, long totalTokens, long cacheTokens) { }
     record AuditFilterOption(String dimension, String name) { }

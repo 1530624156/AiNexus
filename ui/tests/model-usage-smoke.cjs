@@ -10,6 +10,8 @@ async function main() {
     page.setDefaultTimeout(5000)
     const errors = []
     const queries = []
+    const summaries = []
+    const calendars = []
     page.on('pageerror', e => errors.push(e.message))
     const usage = [
       { appName: 'a', model: 'model-a', requests: 3, totalTokens: 10 },
@@ -37,7 +39,28 @@ async function main() {
         queries.push(Object.fromEntries(url.searchParams))
         return json(url.searchParams.get('range') === 'month' ? [] : usage)
       }
-      if (p === '/api/console/usage' || p === '/api/console/token-activity') errors.push(p)
+      if (p === '/api/console/usage' || p === '/api/console/token-activity') {
+        const params = Object.fromEntries(url.searchParams)
+        const rows = usage.filter(row => params.range !== 'month' && (!params.apiKey || row.appName === params.apiKey)
+          && (!params.model || row.model === params.model))
+        const totalTokens = rows.reduce((sum, row) => sum + row.totalTokens, 0)
+        const requests = rows.reduce((sum, row) => sum + row.requests, 0)
+        if (p === '/api/console/usage') {
+          summaries.push(params)
+          return json({
+            requests, errors: requests ? 1 : 0, totalTokens, inputTokens: totalTokens * 0.6, outputTokens: totalTokens * 0.2,
+            cacheTokens: totalTokens * 0.2, cacheHitRate: totalTokens ? 25 : 0, apiKeys: ['a', 'b'], models: ['model-a', 'model-b'],
+            quotas: [{ userGroup: '研发组', period: 'DAY', personalUsed: 300, personalQuota: 1000, personalRemaining: 700,
+              groupUsed: 800, groupQuota: 4000, groupRemaining: 3200, dailyTotalGroupQuota: 6000, nextQuotaActivationTime: '18:00' }],
+          })
+        }
+        calendars.push(params)
+        return json({
+          startDate: params.startDate ?? '2025-12-23', endDate: params.endDate ?? '2026-12-21',
+          totalTokens, totalRequests: requests, activeDays: requests ? 1 : 0,
+          days: requests ? [{ date: '2026-12-01', totalTokens, requests }] : [],
+        })
+      }
       if (p.startsWith('/api/')) return json([])
       return route.fulfill({ path: path.resolve(__dirname, '../dist', p === '/' ? 'index.html' : p.slice(1)) })
     })
@@ -52,15 +75,28 @@ async function main() {
     await first.getByText('70.00%').waitFor()
     await report.locator('.key-select').getByText('全部 API Key', { exact: true }).waitFor()
     assert.equal(await first.locator('th').innerText(), 'model-b')
-    assert.doesNotMatch(await report.innerText(), /活跃度|配额|异常调用|缓存/)
+    await report.getByText('命中率 25.00%').waitFor()
+    assert.deepEqual(await report.locator('dd').allTextContents(), ['50', '30', '10', '10', '10', '1'])
+    await report.getByText('剩余 700 Token', { exact: true }).waitFor()
+    await report.getByText('剩余 3,200 Token', { exact: true }).waitFor()
+    await report.getByText(/下次追加 18:00/).waitFor()
+    assert.equal(await report.locator('.calendar i').count(), 364)
+    if (process.env.USAGE_SCREENSHOTS) await page.screenshot({ fullPage: true, path: path.join(process.env.USAGE_SCREENSHOTS, 'usage-all.png') })
     await choose('.key-select', '工作 · sk-****1234')
     await first.getByText('75.00%').waitFor()
+    await choose('.model-select', 'model-a')
+    await report.locator('dd').first().getByText('10', { exact: true }).waitFor()
+    assert.deepEqual(summaries.at(-1), { range: 'all', apiKey: 'a', model: 'model-a' })
+    assert.deepEqual(calendars.at(-1), summaries.at(-1))
+    assert.equal(await report.locator('tbody tr').count(), 1)
+    await first.getByText('75.00%').waitFor()
+    await choose('.model-select', '全部模型')
     await report.getByText('Token 用量', { exact: true }).click()
     await first.getByText('80.00%').waitFor()
     await choose('.key-select', 'sk-****5678')
     await first.getByText('0.00%', { exact: true }).waitFor()
     await choose('.key-select', '全部 API Key')
-    assert.deepEqual(queries, [{ range: 'today' }])
+    assert.deepEqual(queries, [{ range: 'all' }])
     await choose('.time-select', '本月')
     await report.getByText('所选时间内暂无模型用量').waitFor()
     await choose('.time-select', '自定义')
@@ -70,7 +106,11 @@ async function main() {
       await input.press('Enter')
     }
     await first.getByText('80.00%').waitFor()
+    await report.locator('.bars small').first().waitFor()
+    assert.equal(await report.locator('.bars small').count(), 7)
     assert.deepEqual(queries.at(-1), { range: 'custom', startDate: '2026-12-01', endDate: '2026-12-07' })
+    assert.deepEqual(summaries.at(-1), queries.at(-1))
+    assert.deepEqual(calendars.at(-1), queries.at(-1))
     await report.locator('h2').click()
     for (const width of [1365, 390]) {
       await page.setViewportSize({ width, height: 850 })
@@ -80,10 +120,13 @@ async function main() {
         return Math.abs(selected.x - highlight.x) < 1 && Math.abs(selected.width - highlight.width) < 1
       })
       assert.ok(await report.evaluate(el => el.scrollWidth <= el.clientWidth && el.querySelector('.filters').scrollWidth <= el.clientWidth))
-      if (process.env.USAGE_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.USAGE_SCREENSHOTS, `usage-${width}.png`) })
+      if (process.env.USAGE_SCREENSHOTS) await page.screenshot({ fullPage: true, path: path.join(process.env.USAGE_SCREENSHOTS, `usage-${width}.png`) })
     }
+    await report.getByRole('button', { name: '重置' }).click()
+    await report.locator('.calendar').waitFor()
+    assert.deepEqual(summaries.at(-1), { range: 'all' })
     assert.deepEqual(errors, [])
-    console.log('PASS model shares, per-key filtering, zero tokens, date ranges, empty state and responsive layout')
+    console.log('PASS usage totals, model shares, quotas, activity, filters, date ranges, reset and responsive layout')
   } finally {
     await browser.close()
   }
