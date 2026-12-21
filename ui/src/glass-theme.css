@@ -206,6 +206,10 @@ body {
   .login-stage { align-items: start; padding: 28px 20px 36px; }
   .login-panel { padding: clamp(28px,7vw,42px); }
   .rail { width: 64px; padding: 20px 8px; }
+  .shell--user .brand { justify-content: center; padding-inline: 0; }
+  .shell--user .brand div, .shell--user .rail-footer span:not(.live-dot) { display: none; }
+  .shell--user .nav-list button { justify-content: center; gap: 0; padding: 12px 0; font-size: 0; }
+  .shell--user .rail-footer { justify-content: center; }
   .workspace { width: calc(100% - 64px); margin-left: 64px; padding: 26px 22px 36px; }
 }
 

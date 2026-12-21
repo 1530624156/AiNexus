@@ -1,6 +1,6 @@
 package com.ainexus.gateway.admin;
 
-import com.ainexus.gateway.common.BizException;
+import com.ainexus.gateway.common.UsageTimeRange;
 import com.ainexus.gateway.mapper.RequestAuditLogMapper;
 import com.ainexus.gateway.service.DailyTokenActivityService;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -35,7 +34,7 @@ public class AdminUsageController {
                                @RequestParam(defaultValue = "today") String range,
                                @RequestParam(required = false) LocalDate startDate,
                                @RequestParam(required = false) LocalDate endDate) {
-        TimeRange timeRange = timeRange(range, startDate, endDate);
+        UsageTimeRange timeRange = UsageTimeRange.resolve(range, startDate, endDate, LocalDateTime.now());
         RequestAuditLogMapper.AuditUsageTotals totals = auditMapper.usageTotals(user, provider, apiType, timeRange.start(), timeRange.end());
         Map<Dimension, List<Distribution>> distributions = distributions(auditMapper.usageDistributions(user, provider, apiType, timeRange.start(), timeRange.end()));
         return new UsageResponse(totals(totals), distributions.get(Dimension.providers), distributions.get(Dimension.channels),
@@ -50,7 +49,7 @@ public class AdminUsageController {
                                                              @RequestParam(defaultValue = "today") String range,
                                                              @RequestParam(required = false) LocalDate startDate,
                                                              @RequestParam(required = false) LocalDate endDate) {
-        TimeRange timeRange = timeRange(range, startDate, endDate);
+        UsageTimeRange timeRange = UsageTimeRange.resolve(range, startDate, endDate, LocalDateTime.now());
         return dailyTokenActivityService.activity(DailyTokenActivityService.Filter.admin(user, provider, apiType),
                 timeRange.start().toLocalDate(), timeRange.end().minusNanos(1).toLocalDate());
     }
@@ -64,29 +63,6 @@ public class AdminUsageController {
         auditMapper.usageFilterOptions().forEach(option -> options.get(option.dimension()).add(option.name()));
         options.values().forEach(values -> values.sort(String::compareTo));
         return new FilterOptions(options.get("users"), options.get("providers"), options.get("apiTypes"));
-    }
-
-    private TimeRange timeRange(String range, LocalDate startDate, LocalDate endDate) {
-        LocalDateTime now = LocalDateTime.now();
-        return switch (range) {
-            case "24h" -> new TimeRange(now.minusHours(24), now);
-            case "week" -> new TimeRange(now.toLocalDate().with(java.time.DayOfWeek.MONDAY).atStartOfDay(), now);
-            case "month" -> new TimeRange(now.toLocalDate().with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay(), now);
-            case "30d" -> new TimeRange(now.minusDays(30), now);
-            case "custom" -> customTimeRange(startDate, endDate);
-            case "today" -> new TimeRange(now.toLocalDate().atStartOfDay(), now);
-            default -> throw BizException.badRequest("invalid_usage_range", "range must be 24h, today, week, month, 30d or custom");
-        };
-    }
-
-    private TimeRange customTimeRange(LocalDate startDate, LocalDate endDate) {
-        if (startDate == null || endDate == null || endDate.isBefore(startDate)) {
-            throw BizException.badRequest("invalid_usage_date_range", "Custom range requires startDate and endDate, with endDate on or after startDate");
-        }
-        if (startDate.plusYears(2).isBefore(endDate)) {
-            throw BizException.badRequest("invalid_usage_date_range", "Custom range cannot exceed two years");
-        }
-        return new TimeRange(startDate.atStartOfDay(), endDate.plusDays(1).atStartOfDay());
     }
 
     private Map<Dimension, List<Distribution>> distributions(List<RequestAuditLogMapper.AuditUsageDistribution> rows) {
@@ -122,7 +98,6 @@ public class AdminUsageController {
     }
 
     private enum Dimension { providers, channels, upstreamAccounts, modelGroups, models, userGroups, users }
-    private record TimeRange(LocalDateTime start, LocalDateTime end) { }
     public record Totals(long requests, long inputTokens, long outputTokens, long totalTokens, long cacheTokens, double cacheHitRate) {
         private Totals add(Totals other) {
             long input = inputTokens + other.inputTokens;

@@ -26,6 +26,14 @@ public interface RequestAuditLogMapper extends BaseMapper<RequestAuditLog> {
             + "COUNT(DISTINCT account_id) AS activeUsers FROM request_audit_log WHERE " + COMPLETED_ONLY + " AND create_time >= #{start}")
     AuditOverviewSummary overviewSince(@Param("start") LocalDateTime start);
 
+    @Select("SELECT app_name AS appName, request_model AS model, COUNT(*) AS requests, "
+            + "COALESCE(SUM(total_tokens), 0) AS totalTokens FROM request_audit_log "
+            + "WHERE account_id = #{accountId} AND " + COMPLETED_ONLY
+            + " AND create_time >= #{start} AND create_time < #{end} AND TRIM(request_model) != '' "
+            + "GROUP BY app_name, request_model")
+    List<ModelUsage> modelUsageByKey(@Param("accountId") Long accountId, @Param("start") LocalDateTime start,
+                                    @Param("end") LocalDateTime end);
+
     @Select("<script>SELECT COUNT(*) AS requests, COALESCE(SUM(input_tokens), 0) AS inputTokens, "
             + "COALESCE(SUM(output_tokens), 0) AS outputTokens, COALESCE(SUM(total_tokens), 0) AS totalTokens, "
             + "COALESCE(SUM(cache_tokens), 0) AS cacheTokens FROM request_audit_log <where>"
@@ -69,6 +77,7 @@ public interface RequestAuditLogMapper extends BaseMapper<RequestAuditLog> {
                                                   @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     record AuditOverviewSummary(long requests, long totalTokens, long activeUsers) { }
+    record ModelUsage(String appName, String model, long requests, long totalTokens) { }
     record AuditUsageTotals(long requests, long inputTokens, long outputTokens, long totalTokens, long cacheTokens) { }
     record AuditUsageDistribution(String dimension, String name, long requests, long inputTokens, long totalTokens, long cacheTokens) { }
     record AuditFilterOption(String dimension, String name) { }

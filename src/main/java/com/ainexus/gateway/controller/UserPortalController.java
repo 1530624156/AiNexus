@@ -3,6 +3,7 @@ package com.ainexus.gateway.controller;
 import com.ainexus.gateway.auth.ConsoleAuthInterceptor;
 import com.ainexus.gateway.auth.ConsoleSessionService;
 import com.ainexus.gateway.common.BizException;
+import com.ainexus.gateway.common.UsageTimeRange;
 import com.ainexus.gateway.entity.Account;
 import com.ainexus.gateway.entity.RequestAuditLog;
 import com.ainexus.gateway.entity.Token;
@@ -33,6 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.SecureRandom;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +111,15 @@ public class UserPortalController {
     public void deleteKey(HttpServletRequest request, @PathVariable Long id) {
         Token token = tokenMapper.selectById(id);
         if (token != null && account(request).id().equals(token.getAccountId())) { tokenMapper.deleteById(id); routeCacheService.refresh(); }
+    }
+
+    @GetMapping("/usage/models")
+    public List<RequestAuditLogMapper.ModelUsage> modelUsage(HttpServletRequest request,
+                                                            @RequestParam(defaultValue = "today") String range,
+                                                            @RequestParam(required = false) LocalDate startDate,
+                                                            @RequestParam(required = false) LocalDate endDate) {
+        UsageTimeRange window = UsageTimeRange.resolve(range, startDate, endDate, LocalDateTime.now(ZoneId.of("Asia/Shanghai")));
+        return requestAuditLogMapper.modelUsageByKey(account(request).id(), window.start(), window.end());
     }
 
     @GetMapping("/usage")

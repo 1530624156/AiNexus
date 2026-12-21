@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS `request_audit_log` (
     UNIQUE KEY `uk_audit_request_id` (`request_id`),
     KEY `idx_audit_request_id` (`request_id`),
     KEY `idx_audit_created` (`create_time`),
+    KEY `idx_audit_account_created` (`account_id`, `create_time`),
     KEY `idx_audit_app_created` (`app_name`, `create_time`),
     KEY `idx_audit_channel_created` (`target_channel`, `create_time`),
     KEY `idx_audit_status_created` (`status_code`, `create_time`),

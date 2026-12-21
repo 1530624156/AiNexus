@@ -101,7 +101,7 @@ export type ModelBinding = { id?: number; modelName: string; upstreamModelName?:
 export type Channel = { id: number; name: string; provider: string; protocol: string; supportedProtocols?: string[]; baseUrl: string; priority: number; weight: number; maxConcurrent: number; failureCount: number; defaultTestModel?: string | null; status: number; remark?: string | null; models: ModelBinding[] }
 export type AuditLog = { id: number; requestId?: string; appName?: string; apiKeyName?: string; userName?: string; userGroupNames?: string; modelGroupNames?: string; requestModel?: string; upstreamModel?: string; targetChannel?: string; provider?: string; upstreamAccount?: string; apiType?: string; stream?: number; upstreamEndpoint?: string; protocolPath?: string; inputTokens?: number; outputTokens?: number; totalTokens?: number; cacheTokens?: number; statusCode: number; upstreamStatusCode?: number; latencyMs: number; firstTokenMs?: number; queueMs?: number; upstreamLatencyMs?: number; errorCode?: string; errorMsg?: string; createTime: string }
 export type ApiKey = { id: number; appName: string; tokenMasked: string; status: number; remark?: string | null; createTime?: string }
-export type Usage = { requests: number; errors: number; inputTokens: number; outputTokens: number; totalTokens: number; cacheTokens: number; cacheHitRate: number; apiKeys: string[]; models: string[]; quotas: Quota[] }
+export type ModelUsage = { appName: string | null; model: string; requests: number; totalTokens: number }
 export type OpenAiBaseUrl = { name: string; url: string }
 export type ModelCatalog = { baseUrl: string; accessUrls?: OpenAiBaseUrl[]; models: string[] }
 export type UsageTotals = { requests: number; inputTokens: number; outputTokens: number; totalTokens: number; cacheTokens: number; cacheHitRate: number }
@@ -224,9 +224,9 @@ export const portalApi = {
   createKey: (body: { remark?: string }) => api.post<{ id: number; token: string; remark?: string }>('/console/api-keys', body),
   deleteKey: (id: number) => api.delete(`/console/api-keys/${id}`),
   updateKeyStatus: (id: number, status: number) => api.patch(`/console/api-keys/${id}/status`, { status }),
-  usage: (params: { apiKey?: string; model?: string }) => api.get<Usage>('/console/usage', { params }),
+  modelUsage: (params: { range: string; startDate?: string; endDate?: string }, signal: AbortSignal) =>
+    api.get<ModelUsage[]>('/console/usage/models', { params, signal }),
   usageRanking: (period: UsageRankingPeriod = 'all') => api.get<UsageRanking>('/console/usage-ranking', { params: { period } }),
-  tokenActivity: (params: { apiKey?: string; model?: string; endDate?: string }) => api.get<TokenActivity>('/console/token-activity', { params }),
   changePassword: (body: { currentPassword: string; newPassword: string; confirmPassword: string }) => api.post('/console/change-password', body),
   githubStatus: () => api.get<GithubBinding>('/console/github/status'),
   githubAuthorize: () => api.get<{ authorizationUrl: string }>('/console/github/authorize'),
