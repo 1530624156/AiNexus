@@ -43,12 +43,23 @@ public class ChannelService {
      * The affinity key only affects first-choice selection; all candidates remain available for retry.
      */
     public List<ChannelRoute> route(String model, String affinityKey) {
+        return route(model, affinityKey, null);
+    }
+
+    public List<ChannelRoute> route(String model, String affinityKey, ChannelProtocol requiredProtocol) {
         List<ChannelRoute> matched = routeCacheService.getAvailableChannels(model).stream()
                 .filter(route -> !channelCircuitBreakerService.isOpen(route))
+                .filter(route -> requiredProtocol == null || ChannelProtocol.parse(route.getProtocol()) == requiredProtocol)
                 .toList();
         if (matched.isEmpty()) {
+            if (requiredProtocol != null && settingsService.get().protocolConversionEnabled()) {
+                throw BizException.badRequest("protocol_conversion_required",
+                        "No upstream channel supports client protocol " + requiredProtocol.value()
+                                + "; native Responses requests cannot be converted to Chat Completions automatically.");
+            }
             throw BizException.noChannel(model);
         }
+        if (requiredProtocol != null) return orderByPriorityAndWeight(model, matched, affinityKey);
         List<ChannelRoute> nativeRoutes = matched.stream()
                 .filter(route -> ChannelProtocol.parse(route.getProtocol()) == ChannelProtocol.OPENAI_COMPLETIONS).toList();
         if (!nativeRoutes.isEmpty()) return orderByPriorityAndWeight(model, nativeRoutes, affinityKey);

@@ -36,7 +36,24 @@ public class UpstreamProtocolAdapter {
     private final GatewayProperties gatewayProperties;
 
     public AdaptedRequest adaptRequest(byte[] openAiBody, boolean stream, ChannelRoute route) throws IOException {
+        return adaptRequest(openAiBody, stream, route, false);
+    }
+
+    public AdaptedRequest adaptRequest(byte[] openAiBody, boolean stream, ChannelRoute route,
+                                      boolean nativeResponsesClient) throws IOException {
         ChannelProtocol protocol = ChannelProtocol.parse(route.getProtocol());
+        if (nativeResponsesClient && protocol == ChannelProtocol.OPENAI_RESPONSES) {
+            String upstreamModel = route.getUpstreamModelName();
+            if (upstreamModel == null || upstreamModel.isBlank()) {
+                return new AdaptedRequest(openAiBody, defaultPath(protocol), "Authorization", "Bearer ", null);
+            }
+            JsonNode root = objectMapper.readTree(openAiBody);
+            if (root != null && root.isObject()) {
+                ((ObjectNode) root).put("model", upstreamModel);
+                return new AdaptedRequest(write(root), defaultPath(protocol), "Authorization", "Bearer ", null);
+            }
+            return new AdaptedRequest(openAiBody, defaultPath(protocol), "Authorization", "Bearer ", null);
+        }
         if (stream && protocol == ChannelProtocol.ANTHROPIC_MESSAGES) {
             throw BizException.unsupportedProtocolStream(protocol.value());
         }

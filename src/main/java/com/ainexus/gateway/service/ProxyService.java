@@ -99,7 +99,8 @@ public class ProxyService {
      * 透传(含多渠道容灾): 依次尝试候选渠道, 直到成功或所有渠道耗尽。
      */
     public void relayWithFailover(HttpServletRequest request, HttpServletResponse response,
-                                  byte[] clientBody, boolean stream, List<ChannelRoute> channels)
+                                  byte[] clientBody, boolean stream, boolean nativeResponsesClient,
+                                  List<ChannelRoute> channels)
             throws IOException {
         for (int i = 0; i < channels.size(); i++) {
             gatewayConcurrencyService.checkCancelled();
@@ -124,7 +125,7 @@ public class ProxyService {
                 request.setAttribute("ainexus.audit.upstreamAccount", channel.getChannelName());
                 request.setAttribute("ainexus.audit.upstreamModel", channel.getUpstreamModelName());
                 request.setAttribute("ainexus.audit.upstreamEndpoint", channel.getBaseUrl());
-                relayOnce(request, response, clientBody, stream, channel, isLast);
+                relayOnce(request, response, clientBody, stream, nativeResponsesClient, channel, isLast);
                 return; // 转发成功(响应已完整写回客户端)
             } catch (RetryableUpstreamException e) {
                 if (response.isCommitted()) throw e;
@@ -151,13 +152,21 @@ public class ProxyService {
         }
     }
 
+    /** Backward-compatible entry point for internal callers and tests using Chat Completions. */
+    public void relayWithFailover(HttpServletRequest request, HttpServletResponse response,
+                                  byte[] clientBody, boolean stream, List<ChannelRoute> channels)
+            throws IOException {
+        relayWithFailover(request, response, clientBody, stream, false, channels);
+    }
+
     /**
      * 单渠道透传。
      *
      * @param isLastCandidate 是否最后一个候选渠道(最后一个渠道不再做 5xx/429 重试, 将错误原样透传给客户端)
      */
     private void relayOnce(HttpServletRequest request, HttpServletResponse response,
-                           byte[] clientBody, boolean stream, ChannelRoute channel, boolean isLastCandidate)
+                           byte[] clientBody, boolean stream, boolean nativeResponsesClient,
+                           ChannelRoute channel, boolean isLastCandidate)
             throws IOException {
         long upstreamStartedAt = System.nanoTime();
         ChannelProtocol protocol = ChannelProtocol.parse(channel.getProtocol());
@@ -165,7 +174,7 @@ public class ProxyService {
         boolean injectedStreamUsage = stream && protocol == ChannelProtocol.OPENAI_COMPLETIONS
                 && gatewayProperties.getPromptCache().isStreamUsage() && !hasStreamUsageOption(rewrittenBody);
         byte[] upstreamBody = injectedStreamUsage ? enableStreamUsage(rewrittenBody) : rewrittenBody;
-        UpstreamProtocolAdapter.AdaptedRequest adapted = upstreamProtocolAdapter.adaptRequest(upstreamBody, stream, channel);
+        UpstreamProtocolAdapter.AdaptedRequest adapted = upstreamProtocolAdapter.adaptRequest(upstreamBody, stream, channel, nativeResponsesClient);
         Request upstreamRequest = buildUpstreamRequest(request, adapted, stream, channel);
         request.setAttribute("ainexus.audit.protocolPath", upstreamRequest.url().encodedPath());
         GatewayRuntimeSettingsService.Settings settings = settingsService.get();
@@ -182,7 +191,7 @@ public class ProxyService {
             // the original body before exposing the upstream error to the client.
             if (injectedStreamUsage && (upstream.code() == 400 || upstream.code() == 422)) {
                 upstream.close();
-                adapted = upstreamProtocolAdapter.adaptRequest(rewrittenBody, stream, channel);
+                adapted = upstreamProtocolAdapter.adaptRequest(rewrittenBody, stream, channel, nativeResponsesClient);
                 upstreamRequest = buildUpstreamRequest(request, adapted, stream, channel);
                 call = client.newCall(upstreamRequest);
                 gatewayConcurrencyService.registerCall(call);
@@ -190,7 +199,7 @@ public class ProxyService {
             }
             // Inspect a bounded copy before committing headers or SSE bytes. Never
             // retry arbitrary 400s, successful generations, or an already-started stream.
-            if (protocol == ChannelProtocol.OPENAI_COMPLETIONS
+            if (!nativeResponsesClient && protocol == ChannelProtocol.OPENAI_COMPLETIONS
                     && (upstream.code() == 400 || upstream.code() == 422)) {
                 UpstreamProtocolAdapter.AdaptedRequest fallback;
                 try {
@@ -238,7 +247,7 @@ public class ProxyService {
             if (body == null) {
                 return;
             }
-            if (protocol != ChannelProtocol.OPENAI_COMPLETIONS && !stream) {
+            if (!nativeResponsesClient && protocol != ChannelProtocol.OPENAI_COMPLETIONS && !stream) {
                 // Responses/Anthropic 协议响应结构不同，完整读取后归一化为 OpenAI Chat Completions JSON。
                 byte[] converted = upstreamProtocolAdapter.adaptResponse(body.bytes(), code, channel);
                 recordUsage(request, converted);
@@ -250,7 +259,7 @@ public class ProxyService {
                 }
                 return;
             }
-            if (protocol == ChannelProtocol.OPENAI_RESPONSES && stream && code < 400) {
+            if (!nativeResponsesClient && protocol == ChannelProtocol.OPENAI_RESPONSES && stream && code < 400) {
                 response.setContentType("text/event-stream;charset=UTF-8");
                 response.setHeader("X-Accel-Buffering", "no");
                 response.setHeader("Cache-Control", "no-cache");

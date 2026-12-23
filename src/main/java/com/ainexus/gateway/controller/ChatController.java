@@ -2,6 +2,7 @@ package com.ainexus.gateway.controller;
 
 import com.ainexus.gateway.common.BizException;
 import com.ainexus.gateway.route.ChannelRoute;
+import com.ainexus.gateway.route.ChannelProtocol;
 import com.ainexus.gateway.service.AuditLogService;
 import com.ainexus.gateway.service.ChannelService;
 import com.ainexus.gateway.service.ProxyService;
@@ -98,6 +99,7 @@ public class ChatController {
             ensureModelUsable(request, model);
             promptTokens = estimatePromptTokens(root);
             boolean stream = root.path("stream").asBoolean(false);
+            boolean nativeResponsesClient = request.getRequestURI().endsWith("/responses");
             request.setAttribute("ainexus.audit.stream", stream);
             // 先落一条“处理中”审计记录：后续无论卡在全局排队、渠道许可还是上游超时，后台都能看到这请求。
             auditStarted = auditLogService.start(AuditLogService.pending(
@@ -107,7 +109,8 @@ public class ChatController {
 
             userGroupCallWindowService.check((Long) request.getAttribute("ainexus.auth.accountId"));
             userGroupTokenQuotaService.check((Long) request.getAttribute("ainexus.auth.accountId"));
-            List<ChannelRoute> channels = channelService.route(model, cacheAffinityKey(model, root));
+            List<ChannelRoute> channels = channelService.route(model, cacheAffinityKey(model, root),
+                    nativeResponsesClient ? ChannelProtocol.OPENAI_RESPONSES : null);
             var binding = sessionRoutingService.select((String) request.getAttribute("ainexus.auth.routingIdentity"),
                     model, request.getHeader(com.ainexus.gateway.service.SessionRoutingService.HEADER), channels);
             channels = binding.candidates();
@@ -119,7 +122,7 @@ public class ChatController {
                  UserGroupConcurrencyService.Permit groupPermit = userGroupConcurrencyService.acquire((Long) request.getAttribute("ainexus.auth.accountId"));
                  GatewayActivityService.Permit activityPermit = gatewayActivityService.begin((Long) request.getAttribute("ainexus.auth.accountId"), stream)) {
                 request.setAttribute("ainexus.audit.queueMs", (System.nanoTime() - queueStartedAt) / 1_000_000);
-                proxyService.relayWithFailover(request, response, body, stream, channels);
+                proxyService.relayWithFailover(request, response, body, stream, nativeResponsesClient, channels);
             }
         } catch (IOException | RuntimeException e) {
             failure = e;
