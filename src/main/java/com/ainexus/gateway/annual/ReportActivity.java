@@ -18,6 +18,8 @@ final class ReportActivity {
     private LocalDateTime last;
     private Peak peak;
     private int longest;
+    private int bestClean;
+    private final Evolution evolution;
     private LocalDate streakStart, streakEnd;
 
     private static double percent(long part, double base) {
@@ -63,11 +65,13 @@ final class ReportActivity {
             if (last == null || row.last().isAfter(last)) last = row.last();
         }
         dates.forEach(this::addDay);
-        int run = 0;
+        int run = 0, clean = 0;
         LocalDate previous = null;
         Map<YearMonth, List<Day>> months = new TreeMap<>();
         for (Day d : daily) {
             run = previous != null && previous.plusDays(1).equals(d.date()) ? run + 1 : 1;
+            clean = dates.get(d.date()).stream().anyMatch(s -> s.errors() > 0) ? 0 : run == 1 ? 1 : clean + 1;
+            bestClean = Math.max(bestClean, clean);
             previous = d.date();
             if (run > longest) {
                 longest = run;
@@ -78,6 +82,24 @@ final class ReportActivity {
         }
         months.forEach((month, days) -> monthly.add(new Month(month.toString(), days.size(),
                 days.stream().mapToLong(Day::totalTokens).sum(), days.stream().mapToLong(Day::requests).sum())));
+        evolution = evolution(rows, new ArrayList<>(months.keySet()));
+    }
+
+    private Evolution evolution(List<Slice> rows, List<YearMonth> months) {
+        // The earlier period owns the middle active month or day, including a lone active day.
+        LocalDate split = months.size() > 1 ? months.get((months.size() - 1) / 2).atEndOfMonth()
+                : daily.isEmpty() ? null : daily.get((daily.size() - 1) / 2).date();
+        Map<String, ModelTotals> early = new HashMap<>(), late = new HashMap<>();
+        for (Slice row : rows) {
+            var period = row.date().isAfter(split) ? late : early;
+            period.computeIfAbsent(row.model(), k -> new ModelTotals()).add(row);
+        }
+        String a = early.entrySet().stream().min(MODEL_ORDER).map(Map.Entry::getKey).orElse(null);
+        String b = late.entrySet().stream().min(MODEL_ORDER).map(Map.Entry::getKey).orElse(null);
+        Month best = monthly.stream().min(Comparator.<Month>comparingLong(all.tokens > 0 ? Month::totalTokens : Month::requests)
+                .reversed().thenComparing(Month::month)).orElse(new Month(null, 0, 0, 0));
+        return new Evolution("初段", a, "近期", b, a != null && b != null && !a.equals(b),
+                best.month(), best.totalTokens(), best.requests());
     }
 
     private void addDay(LocalDate date, List<Slice> rows) {
@@ -100,7 +122,8 @@ final class ReportActivity {
         }
     }
 
-    AnnualReport build(LocalDateTime now, LocalDateTime through, Profile profile, List<HourRow> hours, Stats stats, Ranks ranks) {
+    AnnualReport build(LocalDateTime now, LocalDateTime through, Profile profile, List<HourRow> hours, Stats stats,
+                       Ranks ranks, ReportDetails details) {
         Hour[] hourly = new Hour[24];
         Arrays.setAll(hourly, h -> new Hour(h, 0, 0));
         int activeHours = 0;
@@ -132,8 +155,15 @@ final class ReportActivity {
             return new Family(e.getKey().family, e.getKey().name(), t.requests, percent(t.requests, all.requests), t.tokens);
         }).toList();
         Theme dominant = active ? Theme.valueOf(groups.getFirst().themeKey()) : Theme.qwen;
+        List<Weekday> weekdays = ReportInsights.weekdays(daily);
+        Rhythm rhythm = ReportInsights.rhythm(weekdays, all.requests);
+        Speed speed = details.speed(stats, all.requests, bestClean);
         return new AnnualReport(2026, now, ZONE.getId(), START, through, profile, active,
                 !active ? "none" : all.tokens == 0 ? "requests" : "tokens", dominant.describe(summary, milestones.lateNightRatio()),
-                summary, milestones, List.of(hourly), top, groups, List.copyOf(daily), List.copyOf(monthly));
+                summary, milestones, List.of(hourly), top, groups, List.copyOf(daily), List.copyOf(monthly),
+                ReportInsights.fullYear(monthly), weekdays, rhythm, details.moments(), speed,
+                ReportInsights.conversions(summary), evolution, details.arsenal(all.requests),
+                ReportInsights.radar(summary, milestones.lateNightRatio()),
+                ReportInsights.badges(summary, details.moments(), speed, rhythm, profile.isSponsor()));
     }
 }

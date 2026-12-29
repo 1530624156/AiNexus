@@ -25,7 +25,7 @@ class ReportCache {
 
     AnnualReport user(long id, Supplier<AnnualReport> load) {
         synchronized (locks[Math.floorMod(id, locks.length)]) {
-            return cached(PREFIX + "user:" + id, Duration.ofMinutes(10), AnnualReport.class, load);
+            return cached(PREFIX + "v2:user:" + id, Duration.ofMinutes(10), AnnualReport.class, load);
         }
     }
 

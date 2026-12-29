@@ -54,8 +54,9 @@ class ThemeTest {
 
     @Test void tiedLeadersAndStreaksAreStableWithUnorderedRows() {
         var rows = List.of(row(3,"qwen"),row(3,"claude"),row(0,"qwen"),row(0,"claude"));
-        var r = new ReportActivity(rows).build(START,START,null,List.of(new HourRow(5,2,0,1),new HourRow(0,2,0,1)),
-                new Stats(0,0,null,null),Ranks.from(List.of()));
+        var profile = new AnnualReport.Profile(1,"user",START,1,0,false);
+        var r = new ReportActivity(rows).build(START,START,profile,List.of(new HourRow(5,2,0,1),new HourRow(0,2,0,1)),
+                new Stats(0,0,null,null,0,null,0),Ranks.from(List.of()),ReportDetails.EMPTY);
         assertThat(r.summary().longestStreakStart()).isEqualTo(START.toLocalDate());
         assertThat(r.milestones().firstActiveModel()).isEqualTo("claude");
         assertThat(r.milestones().peakDay().date()).isEqualTo(START.toLocalDate());
@@ -66,6 +67,6 @@ class ThemeTest {
 
     private Slice row(int day, String model) {
         var t = START.plusDays(day);
-        return new Slice(t.toLocalDate(),model,null,1,0,0,0,0,t,t);
+        return new Slice(t.toLocalDate(),model,null,1,0,0,0,0,t,t,0);
     }
 }

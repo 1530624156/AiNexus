@@ -1,0 +1,527 @@
+.annual {
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+.annual-sky {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+.annual .story {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 22% 52%,
+    color-mix(in srgb, var(--light) 10%, transparent),
+    transparent 62%
+  );
+  overscroll-behavior: contain;
+}
+.annual .segments {
+  display: flex;
+  position: absolute;
+  inset: 0 2% auto;
+  gap: 6px;
+  z-index: 4;
+}
+.annual .segments button {
+  flex: 1;
+  padding: 9px 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  position: relative;
+}
+.annual .segments button:before,
+.annual .segments i {
+  display: block;
+  height: 3px;
+  background: #ffffff2a;
+  border-radius: 5px;
+  position: absolute;
+  top: 7px;
+  left: 0;
+  right: 0;
+  content: '';
+}
+.annual .segments i {
+  background: var(--gold);
+  box-shadow: 0 0 9px #ffdf8566;
+}
+.annual .segments button[aria-current='step']:before {
+  background: var(--light);
+}
+.annual .story-actions {
+  position: absolute;
+  right: calc(3vw + 254px);
+  top: 23px;
+  display: flex;
+  gap: 10px;
+  z-index: 2;
+}
+.annual .story-scroll {
+  position: absolute;
+  inset: 92px 0 86px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: grid;
+}
+.story-scene {
+  width: min(1360px, 90vw);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 46% 51%;
+  grid-template-rows: auto auto;
+  gap: 28px 3%;
+  align-items: center;
+  animation: sceneIn 0.85s var(--ease) both;
+}
+.scene-title,
+.story-copy {
+  grid-column: 2;
+  align-self: end;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.annual .scene-title h2 {
+  font-size: clamp(38px, 4vw, 68px);
+  margin: 8px 0 0;
+}
+.story-art {
+  width: min(100%, 68vh);
+  grid-column: 1;
+  grid-row: 1/3;
+  justify-self: center;
+  aspect-ratio: 1;
+  display: block;
+  filter: drop-shadow(0 0 24px #7497ff2e);
+}
+.scene-3 .story-art,
+.scene-9 .story-art {
+  mask-image: radial-gradient(ellipse, black 56%, transparent 74%);
+}
+.story-copy {
+  align-self: start;
+  color: var(--muted);
+  font-size: 16px;
+}
+.annual .story-copy h3 {
+  font-size: clamp(26px, 3vw, 50px);
+  color: var(--light);
+}
+.annual .story-copy p,
+.annual .week-block p {
+  margin: 12px 0;
+}
+.story-copy b,
+.story-copy strong {
+  color: white;
+  font-size: 20px;
+}
+.annual .story-index {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font: 14px monospace;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.annual .story-index button {
+  padding: 8px 15px;
+  font-size: 18px;
+}
+.story-copy > * {
+  animation: elementIn 0.85s var(--ease) both;
+  animation-delay: 0.09s;
+}
+.story-copy > :nth-child(2) {
+  animation-delay: 0.17s;
+}
+.story-copy > :nth-child(3) {
+  animation-delay: 0.25s;
+}
+.story-copy > :nth-child(n + 4) {
+  animation-delay: 0.32s;
+}
+@keyframes sceneIn {
+  from {
+    opacity: 0;
+    filter: blur(14px);
+    transform: translateY(28px) scale(0.93);
+  }
+}
+@keyframes elementIn {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+  70% {
+    translate: 0 -3px;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+.annual .fact-grid,
+.annual .moment-grid,
+.annual .family-list,
+.annual .badge-wall {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.annual .fact-grid > div,
+.annual .record-card,
+.annual .moment-grid section,
+.annual .week-block {
+  padding: 18px 22px;
+  background: linear-gradient(120deg, #b9cbff14, #919cff06);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.annual .fact-grid strong,
+.annual .record-card strong,
+.annual .moment-grid strong,
+.annual .migration strong {
+  display: block;
+  color: white;
+  font-size: 22px;
+  margin-top: 4px;
+}
+.annual .record-card {
+  margin-bottom: 10px;
+}
+.annual .moment-grid section {
+  font-size: 13px;
+}
+.annual .moment-grid strong {
+  font:
+    600 30px/1.65 'Segoe UI',
+    sans-serif;
+  color: var(--gold);
+  letter-spacing: 1px;
+}
+.annual .moment-grid section:first-child strong {
+  color: var(--light);
+}
+.annual .moment-grid span {
+  font-size: 16px;
+  color: white;
+}
+.annual .migration {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.migration i {
+  color: var(--gold);
+  font-size: 42px;
+}
+.annual .week-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  margin: 20px 0 8px;
+  text-align: center;
+  font-size: 13px;
+}
+.annual .week-bars strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.annual .week-bars i {
+  display: block;
+  border-radius: 5px;
+  margin: 7px auto;
+  width: 64%;
+  background: linear-gradient(175deg, var(--light), color-mix(in srgb, var(--star) 28%, transparent));
+}
+.annual .family-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.annual .family-list span {
+  border-left: 3px solid;
+  padding: 4px 8px;
+  color: white;
+  font-size: 14px;
+}
+.annual .type-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.annual .type-list span {
+  font-size: 13px;
+  border: 1px solid var(--edge);
+  border-radius: 30px;
+  padding: 6px 12px;
+  color: var(--gold);
+}
+.annual .badge-wall {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+  perspective: 1200px;
+}
+.badge-wall section {
+  position: relative;
+  padding: 19px 6px 15px;
+  text-align: center;
+  border: 1px dashed #ffffff35;
+  border-radius: 15px;
+  background: #fff1;
+  color: var(--muted);
+  opacity: 0.58;
+  transition: transform 0.4s var(--ease);
+  animation: flipStar 0.8s var(--ease) backwards;
+  animation-delay: calc(0.15s + var(--order) * 0.09s);
+  overflow-wrap: anywhere;
+}
+.badge-wall .earned {
+  opacity: 1;
+  border: 1px solid #ffe1a658;
+  color: var(--gold);
+  background: radial-gradient(ellipse at 50% 25%, #ffcb5840, transparent 67%), #17193290;
+  box-shadow: inset 0 1px #ffe1a632;
+}
+.badge-wall section:hover {
+  transform: translateY(-7px);
+}
+.badge-wall .special {
+  background: radial-gradient(ellipse at 50% 25%, #fd89bf6b, transparent 75%);
+  border-color: #ff9dbe;
+}
+.badge-wall i {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: auto;
+  border: 1px solid;
+  border-radius: 50%;
+  font: 26px Georgia;
+  box-shadow: 0 0 0 4px #fff1;
+  text-shadow: 0 0 15px currentColor;
+}
+.annual .badge-wall b {
+  display: block;
+  font-size: 15px;
+  color: inherit;
+  margin: 13px auto 5px;
+}
+.annual .badge-wall span {
+  display: block;
+  font-size: 12px;
+  color: #e3e4fa;
+}
+.sponsor-gift {
+  color: var(--gold);
+  padding: 8px 0;
+  font-size: 14px;
+}
+@keyframes flipStar {
+  from {
+    transform: rotateY(90deg);
+    opacity: 0;
+  }
+}
+.annual .laser {
+  background: linear-gradient(105deg, var(--gold) 40%, white 50%, var(--light) 58%) 100% 50%/250% 100%;
+  background-clip: text;
+  color: transparent !important;
+  font-size: clamp(42px, 6vw, 98px) !important;
+  animation: laserSweep 2.6s infinite;
+}
+@keyframes laserSweep {
+  to {
+    background-position: 0 50%;
+  }
+}
+.annual.city .city-canvas {
+  animation: arrive 1s var(--ease);
+}
+@keyframes arrive {
+  from {
+    transform: scale(0.55);
+    opacity: 0.25;
+    filter: blur(12px);
+  }
+}
+.annual .lab-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 18px;
+}
+.annual .lab-tabs button {
+  padding: 9px 2px;
+  font-size: 12px;
+  flex: 1;
+  white-space: nowrap;
+}
+.annual aside .moment-grid section,
+.annual aside .week-block {
+  padding: 10px;
+  font-size: 12px;
+}
+.annual aside .week-block {
+  margin-top: 16px;
+}
+.annual aside .week-bars {
+  gap: 3px;
+  font-size: 11px;
+}
+.annual aside .week-bars strong {
+  font-size: 11px;
+}
+.annual aside .moment-grid strong {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.annual aside .badge-wall,
+.annual aside .family-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.annual aside .family-list span {
+  font-size: 12px;
+}
+.annual aside.studio {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: stretch;
+  z-index: 6;
+}
+.annual .studio img {
+  display: block;
+  align-self: center;
+  width: 100%;
+  object-fit: contain;
+  min-height: 0;
+  flex: 1;
+}
+.annual .studio a {
+  text-align: center;
+  margin: 8px 0 0;
+}
+.annual .studio nav {
+  margin: 4px 0;
+}
+.annual.printing .controls {
+  display: none;
+}
+@media (max-width: 1180px) {
+  .annual .badge-wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .annual .badge-wall section {
+    padding: 12px 4px;
+  }
+  .annual .badge-wall i {
+    width: 34px;
+    height: 34px;
+    font-size: 19px;
+  }
+  .annual .badge-wall b {
+    font-size: 13px;
+  }
+  .annual .family-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .annual.film header {
+    padding-top: 20px;
+  }
+  .annual .story-actions {
+    top: 65px;
+    right: 5%;
+    left: 5%;
+    justify-content: center;
+  }
+  .annual .story-scroll {
+    inset: 114px 0 62px;
+  }
+  .annual .story-scene {
+    display: flex;
+    flex-direction: column;
+    width: 90vw;
+    gap: 10px;
+    padding: 4px 0 20px;
+  }
+  .annual .scene-title,
+  .annual .story-copy {
+    width: 100%;
+    align-self: center;
+  }
+  .annual .scene-title {
+    text-align: center;
+  }
+  .annual .scene-title h2 {
+    font-size: 32px;
+    margin: 3px 0;
+  }
+  .annual .story-art {
+    width: min(77vw, 40vh);
+    align-self: center;
+  }
+  .annual .story-index {
+    bottom: 10px;
+  }
+  .annual .story-copy {
+    font-size: 14px;
+  }
+  .annual .week-block,
+  .annual .moment-grid section,
+  .annual .fact-grid > div {
+    padding: 12px;
+  }
+  .annual .week-bars {
+    gap: 4px;
+  }
+  .annual .week-bars strong {
+    font-size: 11px;
+  }
+  .annual .moment-grid strong {
+    font-size: 21px;
+  }
+  .annual .badge-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .annual .story-copy strong {
+    font-size: 17px;
+  }
+  .annual .story-copy .week-bars strong {
+    font-size: 11px;
+  }
+  .annual .story-copy h3 {
+    font-size: 26px;
+  }
+  .annual .studio {
+    background: var(--sky);
+  }
+  .annual .city-title button {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annual *,
+  .annual *:before,
+  .annual *:after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

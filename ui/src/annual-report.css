@@ -18,7 +18,7 @@
 .annual.inspecting {
   --side: min(410px, 36vw);
 }
-.annual canvas {
+.annual .city-canvas {
   position: absolute;
   inset: 0;
   width: calc(100% - var(--side));
@@ -29,10 +29,10 @@
     transform 0.8s;
   z-index: -2;
 }
-.annual:is(.cover, .film) canvas {
+.annual.cover .city-canvas {
   transform: translateX(19%);
 }
-.annual:is(.cover, .film):before {
+.annual.cover:before {
   content: '';
   position: absolute;
   inset: 0;
@@ -129,8 +129,7 @@
   line-height: 1.9;
   margin: 19px 0;
 }
-.annual .intro,
-.annual .movie article {
+.annual .intro {
   position: absolute;
   left: 7%;
   top: 49%;
@@ -140,8 +139,7 @@
   overflow-wrap: anywhere;
   font-size: 16px;
 }
-.annual .intro b,
-.annual .movie b {
+.annual .intro b {
   color: var(--light);
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -155,33 +153,6 @@
     opacity: 0;
     translate: 0 24px;
   }
-}
-.annual .movie {
-  position: absolute;
-  inset: 0;
-  cursor: pointer;
-}
-.annual .timeline {
-  height: 3px;
-  background: var(--edge);
-}
-.annual .timeline i {
-  display: block;
-  height: 100%;
-  background: var(--gold);
-}
-.annual .movie nav {
-  position: absolute;
-  bottom: 6%;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-.annual .movie nav button {
-  margin: 3px;
-}
-.annual .movie nav button:not(:last-child) {
-  padding: 7px 12px;
 }
 .annual .parts,
 .annual .hours {
@@ -214,33 +185,6 @@
 .annual .hours .lit {
   background: linear-gradient(var(--gold), var(--star));
   box-shadow: 0 0 16px #fce7a759;
-}
-.annual .movie .hours {
-  width: min(36vw, 390px);
-  margin-bottom: 20px;
-}
-.annual .orbits {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.annual .orbits span {
-  border: 1px solid var(--edge);
-  border-radius: 50%;
-  padding: 12px 40px;
-  color: var(--gold);
-  animation: annualDrift 3s ease-in-out infinite alternate;
-}
-.annual .orbits span:nth-child(2) {
-  animation-direction: alternate-reverse;
-}
-@keyframes annualDrift {
-  from {
-    translate: -10%;
-  }
-  to {
-    translate: 10%;
-  }
 }
 .annual .city-title {
   position: absolute;
@@ -390,22 +334,6 @@
 .annual .detail p {
   margin: 9px 0;
 }
-.annual .poster {
-  position: absolute;
-  inset: 0;
-  background: #040414dd;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  align-items: center;
-  justify-content: center;
-}
-.annual .poster img {
-  max-width: 94%;
-  max-height: 80%;
-  box-shadow: 0 0 46px #8c91ff42;
-}
 @media (max-width: 1180px) {
   .annual.inspecting footer {
     display: grid;
@@ -442,14 +370,13 @@
     font-size: 10px;
     letter-spacing: 1px;
   }
-  .annual:is(.cover, .film) canvas {
+  .annual.cover .city-canvas {
     transform: translateY(-14%);
   }
-  .annual:is(.cover, .film):before {
+  .annual.cover:before {
     background: linear-gradient(0deg, var(--night) 15%, transparent 60%);
   }
-  .annual .intro,
-  .annual .movie article {
+  .annual .intro {
     top: auto;
     bottom: 4%;
     left: 6%;
@@ -465,22 +392,12 @@
     padding: 12px;
     margin: 4px;
   }
-  .annual .intro p,
-  .annual .movie p {
+  .annual .intro p {
     margin: 10px 0;
   }
   .annual h1,
   .annual h2 {
     margin: 7px 0;
-  }
-  .annual .movie article {
-    bottom: 15%;
-  }
-  .annual .movie nav {
-    bottom: 4%;
-  }
-  .annual .movie .hours {
-    width: 100%;
   }
   .annual footer,
   .annual.inspecting footer {
@@ -529,8 +446,7 @@
   .annual header {
     padding: 6px;
   }
-  .annual .intro,
-  .annual .movie article {
+  .annual .intro {
     max-height: 62vh;
     overflow: auto;
   }

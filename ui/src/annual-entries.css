@@ -158,3 +158,8 @@
     letter-spacing: 0;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .annual-badge:after {
+    animation: none;
+  }
+}

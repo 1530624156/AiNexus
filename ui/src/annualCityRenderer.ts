@@ -126,6 +126,15 @@ export function cityScene(report: AnnualReport2026) {
         base = [0, 1, 2, 3].map((j) => corner(j, 0))
       const [u, v] = project(x, height, z),
         width = half * scale
+      if (day === selected) {
+        const [bx, by] = project(x, 0, z)
+        const beam = c.createLinearGradient(bx, by, u, 0)
+        beam.addColorStop(0, gold + 'bc')
+        beam.addColorStop(1, gold + '00')
+        c.fillStyle = beam
+        c.fillRect(bx - width, 0, width * 2, by)
+        glow(bx, by, width * 3, gold + 'bc')
+      }
       if (active || !i) glow(u, v, width * (4 + Math.sin(time * 0.005)), tint + 'aa')
       function face(points: Point[], fill: string | CanvasGradient) {
         const path = new Path2D()
@@ -221,6 +230,8 @@ export function mountCity(canvas: HTMLCanvasElement, report: AnnualReport2026, s
   const scene = cityScene(report),
     c = canvas.getContext('2d')!,
     events = new AbortController()
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  let cruise = !motion.matches
   let angle = 0.6,
     velocity = 0,
     target: number | undefined,
@@ -244,27 +255,47 @@ export function mountCity(canvas: HTMLCanvasElement, report: AnnualReport2026, s
     }
     const dt = Math.min(3, (time - last) / 16.67)
     last = time
-    if (target !== undefined) angle += (target - angle) * 0.085 * dt
+    if (motion.matches) {
+      velocity = 0
+      angle = target ?? angle
+      zoom = desired
+    } else if (target !== undefined) angle += (target - angle) * 0.085 * dt
     else if (drag === undefined) {
-      angle += (velocity + (hover || selected ? 0 : 0.0011)) * dt
+      angle += (velocity + (!cruise || hover || selected ? 0 : 0.0011)) * dt
       velocity *= 0.92 ** dt
     }
     zoom += (desired - zoom) * 0.1 * dt
-    if (w && h) scene.draw(c, w, h, time, angle, zoom, selected, hover)
+    if (w && h) scene.draw(c, w, h, motion.matches ? 0 : time, angle, zoom, selected, hover)
+    if (w && h && !motion.matches) raf = requestAnimationFrame(tick)
+  }
+  function invalidate() {
+    cancelAnimationFrame(raf)
     raf = requestAnimationFrame(tick)
   }
+  const sizeObserver = new ResizeObserver(invalidate)
+  sizeObserver.observe(canvas)
   const options = { signal: events.signal }
+  motion.addEventListener('change', invalidate, options)
   const hit = (e: PointerEvent) =>
     scene.hit(
       c,
       (e.offsetX * canvas.width) / canvas.clientWidth,
       (e.offsetY * canvas.height) / canvas.clientHeight,
     )
+  function focusDate(date: string) {
+    const t = scene.towers.find((t) => t.day.date === date)
+    if (!t) return
+    target = -t.angle + tau * Math.round((angle + t.angle) / tau)
+    desired = t.i ? 1.23 : 1.08
+    choose(t.day)
+  }
   function choose(day?: Day) {
+    invalidate()
     selected = day
     select(day)
   }
   function adjust(factor: number) {
+    invalidate()
     desired = Math.max(0.55, Math.min(2.4, desired * factor))
   }
   canvas.addEventListener(
@@ -281,6 +312,7 @@ export function mountCity(canvas: HTMLCanvasElement, report: AnnualReport2026, s
   canvas.addEventListener(
     'pointermove',
     (e) => {
+      if (motion.matches) invalidate()
       if (drag === undefined) {
         hover = hit(e)
         canvas.style.cursor = hover ? 'pointer' : 'grab'
@@ -299,7 +331,14 @@ export function mountCity(canvas: HTMLCanvasElement, report: AnnualReport2026, s
     (e) => {
       if (e.pointerId === drag) {
         drag = undefined
-        if (travel < 5) choose(hit(e))
+        if (travel < 5) {
+          const day = hit(e)
+          if (day) focusDate(day.date)
+          else {
+            target = undefined
+            choose()
+          }
+        }
       }
     },
     options,
@@ -314,6 +353,7 @@ export function mountCity(canvas: HTMLCanvasElement, report: AnnualReport2026, s
   canvas.addEventListener(
     'pointerleave',
     () => {
+      if (motion.matches) invalidate()
       hover = undefined
     },
     options,
@@ -335,15 +375,18 @@ export function mountCity(canvas: HTMLCanvasElement, report: AnnualReport2026, s
       velocity = 0
       choose()
     },
-    focusDate(date: string) {
-      const t = scene.towers.find((t) => t.day.date === date)
-      if (!t) return
-      target = -t.angle + tau * Math.round((angle + t.angle) / tau)
-      desired = t.i ? 1.27 : 1
-      choose(t.day)
+    focusDate,
+    setCruise(enabled: boolean) {
+      cruise = enabled
+      velocity = 0
+      if (enabled) {
+        target = undefined
+        choose()
+      }
     },
     destroy() {
       cancelAnimationFrame(raf)
+      sizeObserver.disconnect()
       events.abort()
     },
   }

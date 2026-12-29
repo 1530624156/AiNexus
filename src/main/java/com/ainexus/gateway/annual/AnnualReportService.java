@@ -41,7 +41,8 @@ public class AnnualReportService {
         var hours = mapper.hours(id, START, END);
         var stats = mapper.stats(id, START, END);
         Ranks ranks = cache.ranks(() -> Ranks.from(mapper.ranks(START, END)));
-        return new ReportActivity(slices).build(now, through, profile, hours, stats, ranks);
+        var details = slices.isEmpty() ? ReportDetails.EMPTY : ReportDetails.load(mapper, id, stats.samples());
+        return new ReportActivity(slices).build(now, through, profile, hours, stats, ranks, details);
     }
 
     private int visibleCount(Account account) {
