@@ -29,12 +29,14 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/v1/**");
         registry.addInterceptor(consoleAuthInterceptor)
                 .addPathPatterns("/api/console/**", "/api/auth/me", "/api/admin/forms", "/api/admin/forms/**")
-                .excludePathPatterns("/api/console/github/callback", "/api/console/github/login-authorize");
+                .excludePathPatterns("/api/console/github/callback", "/api/console/github/login-authorize",
+                        "/api/public/**");
         registry.addInterceptor(adminAuthInterceptor)
                 .addPathPatterns("/api/admin/**")
-                .excludePathPatterns("/api/admin/forms", "/api/admin/forms/**");
+                .excludePathPatterns("/api/admin/forms", "/api/admin/forms/**", "/api/public/**");
         registry.addInterceptor(adminSessionInterceptor)
-                .addPathPatterns("/api/admin/forms", "/api/admin/forms/**");
+                .addPathPatterns("/api/admin/forms", "/api/admin/forms/**")
+                .excludePathPatterns("/api/public/**");
     }
 
     @Override

@@ -2,10 +2,8 @@ import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { createReadStream, statSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { fileURLToPath } from 'node:url'
-
-const annualReportVideoPath = fileURLToPath(new URL('../src/main/resources/static/AiNexus-2026.mp4', import.meta.url))
 
 function annualReportVideoPlugin(): Plugin {
   return {
@@ -14,6 +12,9 @@ function annualReportVideoPlugin(): Plugin {
       server.middlewares.use((request: IncomingMessage, response: ServerResponse, next) => {
         const pathname = new URL(request.url ?? '/', 'http://vite.local').pathname
         if (pathname !== '/AiNexus-2026.mp4') return next()
+        const configuredPath = process.env.VITE_LOCAL_ANNUAL_VIDEO_FILE
+        if (!configuredPath) return next()
+        const annualReportVideoPath = resolve(configuredPath)
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           response.statusCode = 405
           response.setHeader('Allow', 'GET, HEAD')

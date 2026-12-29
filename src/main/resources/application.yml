@@ -117,3 +117,11 @@ management:
   health:
     db:
       enabled: false
+
+ainexus:
+  annual-report:
+    enabled: ${AINEXUS_ANNUAL_REPORT_ENABLED:true}
+    video-url: ${AINEXUS_ANNUAL_REPORT_VIDEO_URL:}
+    title: ${AINEXUS_ANNUAL_REPORT_TITLE:AiNexus 2026 年度全站报告}
+    subtitle: ${AINEXUS_ANNUAL_REPORT_SUBTITLE:回顾 2026 这一年，全景呈现 AiNexus 全站高光数据、产品演进与社区成长。}
+    poster-url: ${AINEXUS_ANNUAL_REPORT_POSTER_URL:}

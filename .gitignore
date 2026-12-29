@@ -28,3 +28,5 @@ ui/dist/
 ### OS ###
 .DS_Store
 Thumbs.db
+*.mp4
+temp/

@@ -51,6 +51,7 @@ api.interceptors.request.use((config) => {
 
 export type LoginOptions = { passwordEnabled: boolean; githubEnabled: boolean; casEnabled: boolean; legacyBoundGithubOnly: boolean }
 export type LoginSettings = LoginOptions & { casServerUrl: string; publicBaseUrl: string }
+export type AnnualReportConfig = { enabled: boolean; videoUrl: string; title: string; subtitle: string; posterUrl: string }
 let renewingSession: Promise<void> | null = null
 let sessionExpired = false
 
@@ -246,4 +247,5 @@ export const portalApi = {
 /** Unauthenticated endpoints used before a console session exists (login page). */
 export const publicApi = {
   ads: () => api.get<AdsConfig>('/public/ads'),
+  annualReport: () => api.get<AnnualReportConfig>('/public/annual-report'),
 }
