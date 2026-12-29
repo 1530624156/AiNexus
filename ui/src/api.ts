@@ -52,6 +52,8 @@ api.interceptors.request.use((config) => {
 export type LoginOptions = { passwordEnabled: boolean; githubEnabled: boolean; casEnabled: boolean; legacyBoundGithubOnly: boolean }
 export type LoginSettings = LoginOptions & { casServerUrl: string; publicBaseUrl: string }
 export type AnnualReportConfig = { enabled: boolean; videoUrl: string; title: string; subtitle: string; posterUrl: string }
+export type ManagedFile = { filename: string; url: string; size: number; contentType?: string; updatedAt: string; isAnnualVideo: boolean; isAnnualPoster: boolean }
+export type ManagedFileList = { rootDir: string; publicPrefix: string; files: ManagedFile[] }
 let renewingSession: Promise<void> | null = null
 let sessionExpired = false
 
@@ -161,6 +163,11 @@ export const authApi = {
   me: () => api.get<Omit<Session, 'token'>>('/auth/me'),
 }
 export const adminApi = {
+  files: () => api.get<ManagedFileList>('/admin/files'),
+  uploadFile: (file: File, overwrite = false, onProgress?: (percent: number) => void) => { const data = new FormData(); data.append('file', file); return api.post<ManagedFile>('/admin/files/upload', data, { params: { overwrite }, onUploadProgress: event => onProgress?.(event.total ? Math.round(event.loaded / event.total * 100) : 0) }) },
+  deleteFile: (filename: string) => api.delete(`/admin/files/${encodeURIComponent(filename)}`),
+  annualReport: () => api.get<AnnualReportConfig>('/admin/annual-report'),
+  updateAnnualReport: (body: AnnualReportConfig) => api.put<AnnualReportConfig>('/admin/annual-report', body),
   dashboard: () => api.get<{ todayRequests: number; todayErrors: number; enabledChannels: number }>('/admin/dashboard'),
   changeAdminPassword: (body: { currentPassword: string; newPassword: string; confirmPassword: string }) => api.post('/admin/system/change-password', body),
   loginSettings: () => api.get<LoginSettings>('/admin/login-settings'),

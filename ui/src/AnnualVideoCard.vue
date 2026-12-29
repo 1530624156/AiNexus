@@ -2,7 +2,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { publicApi, type AnnualReportConfig } from './api'
 
-const fallbackUrl = String(import.meta.env.VITE_ANNUAL_REPORT_VIDEO_URL ?? '')
 const config = ref<AnnualReportConfig>({ enabled: false, videoUrl: '', title: '', subtitle: '', posterUrl: '' })
 const configLoaded = ref(false)
 const previewVideo = ref<HTMLVideoElement | null>(null)
@@ -16,9 +15,9 @@ const videoKey = ref(0)
 let previousBodyOverflow = ''
 function validUrl(value: string) { const url = value.trim(); return /^(https?:\/\/|\/)/i.test(url) ? url : '' }
 const videoUrl = computed(() => {
-  if (!configLoaded.value) return validUrl(fallbackUrl)
+  if (!configLoaded.value) return ''
   if (!config.value.enabled) return ''
-  return validUrl(config.value.videoUrl) || validUrl(fallbackUrl)
+  return validUrl(config.value.videoUrl)
 })
 const posterUrl = computed(() => validUrl(config.value.posterUrl))
 const visible = computed(() => Boolean(videoUrl.value))
@@ -31,7 +30,7 @@ function retryLoad() { modalFailed.value = false; modalLoading.value = true; vid
 function onModalLoaded(event: Event) { modalLoading.value = false; captureMetadata(event) }
 function onModalError() { modalLoading.value = false; modalFailed.value = true }
 function onEscape(event: KeyboardEvent) { if (event.key === 'Escape' && isOpen.value) closePlayer() }
-onMounted(() => { window.addEventListener('keydown', onEscape); void publicApi.annualReport().then(({ data }) => { config.value = data; configLoaded.value = true }).catch(() => { configLoaded.value = true; config.value.enabled = Boolean(validUrl(fallbackUrl)) }) })
+onMounted(() => { window.addEventListener('keydown', onEscape); void publicApi.annualReport().then(({ data }) => { config.value = data; configLoaded.value = true }).catch(() => { configLoaded.value = true; config.value.enabled = false }) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onEscape); if (isOpen.value) closePlayer() })
 </script>
 

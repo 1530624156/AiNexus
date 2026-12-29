@@ -1,7 +1,6 @@
 package com.ainexus.gateway.controller;
 
-import com.ainexus.gateway.config.AnnualReportProperties;
-import lombok.RequiredArgsConstructor;
+import com.ainexus.gateway.service.AnnualReportDynamicConfigService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -9,17 +8,17 @@ import org.springframework.web.bind.annotation.RestController;
 /** Public, anonymous annual report media configuration. */
 @RestController
 @RequestMapping("/api/public")
-@RequiredArgsConstructor
 public class PublicAnnualReportController {
-    private final AnnualReportProperties properties;
+    private final AnnualReportDynamicConfigService dynamic;
+    public PublicAnnualReportController(AnnualReportDynamicConfigService dynamic) { this.dynamic = dynamic; }
 
     @GetMapping("/annual-report")
     public AnnualReportView annualReport() {
-        String videoUrl = safeUrl(properties.getVideoUrl());
-        String posterUrl = safeUrl(properties.getPosterUrl());
-        boolean enabled = properties.isEnabled() && !videoUrl.isEmpty();
-        return new AnnualReportView(enabled, videoUrl, safeText(properties.getTitle()),
-                safeText(properties.getSubtitle()), posterUrl);
+        AnnualReportDynamicConfigService.View configured = dynamic.view();
+        String videoUrl = safeUrl(configured.videoUrl());
+        String posterUrl = safeUrl(configured.posterUrl());
+        boolean enabled = configured.enabled() && !videoUrl.isEmpty();
+        return new AnnualReportView(enabled, videoUrl, safeText(configured.title()), safeText(configured.subtitle()), posterUrl);
     }
 
     static String safeUrl(String value) {

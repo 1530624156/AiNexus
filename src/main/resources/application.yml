@@ -10,6 +10,10 @@ server:
 spring:
   application:
     name: ainexus-gateway
+  servlet:
+    multipart:
+      max-file-size: 500MB
+      max-request-size: 500MB
   # ===== 虚拟线程: 请求处理与 SSE 流转发全部运行在虚拟线程上, 阻塞 IO 成本极低 =====
   threads:
     virtual:
@@ -119,9 +123,6 @@ management:
       enabled: false
 
 ainexus:
-  annual-report:
-    enabled: ${AINEXUS_ANNUAL_REPORT_ENABLED:true}
-    video-url: ${AINEXUS_ANNUAL_REPORT_VIDEO_URL:}
-    title: ${AINEXUS_ANNUAL_REPORT_TITLE:AiNexus 2026 年度全站报告}
-    subtitle: ${AINEXUS_ANNUAL_REPORT_SUBTITLE:回顾 2026 这一年，全景呈现 AiNexus 全站高光数据、产品演进与社区成长。}
-    poster-url: ${AINEXUS_ANNUAL_REPORT_POSTER_URL:}
+  static-storage:
+    root-dir: ${AINEXUS_STATIC_DIR:/opt/ainexus/static}
+    public-prefix: /static
