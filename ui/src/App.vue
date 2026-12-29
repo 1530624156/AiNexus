@@ -21,6 +21,7 @@ import AdminForms from './AdminForms.vue'
 import AdminLoginSettings from './AdminLoginSettings.vue'
 import UserForms from './UserForms.vue'
 import UserModelUsage from './UserModelUsage.vue'
+import AnnualVideoCard from './AnnualVideoCard.vue'
 import { logDiagnostic } from './log-diagnostics'
 
 type AdminPage = 'activities' | 'overview' | 'channels' | 'model-groups' | 'users' | 'user-groups' | 'feedback' | 'forms' | 'usage' | 'ranking' | 'logs' | 'risk-monitor' | 'release-notes' | 'mail-logs' | 'gateway' | 'system' | 'sponsorships'
@@ -821,6 +822,7 @@ onBeforeUnmount(() => {
           <button type="button" class="login-link" @click="adminLogin = !adminLogin; loginForm.password = ''">{{ adminLogin ? '返回登录' : '管理员登录' }}</button>
         </div>
       </section>
+      <AnnualVideoCard />
     </section>
   </main>
 
@@ -927,12 +929,6 @@ onBeforeUnmount(() => {
 <div v-if="row.limit" class="table-utilization"><div class="meter" :class="loadTone(occupancy(row.active,row.limit))"><i :style="{width: `${occupancy(row.active,row.limit)}%`}"></i></div><span>{{occupancy(row.active,row.limit)}}%</span></div><span v-else class="unlimited-badge">∞ <span>不限制</span></span>
 </template>
 
-<style scoped>
-.log-diagnostic { padding: 14px 16px; border: 1px solid #e7a59a; border-left: 4px solid #be3f32; border-radius: 5px; background: #fff4f1; color: #702b23; }
-.log-diagnostic h3 { margin: 0 0 8px; color: #982f25; }
-.log-diagnostic p { margin: 6px 0; overflow-wrap: anywhere; }
-.log-diagnostic small { color: #80554e; }
-</style>
 </el-table-column>
 </el-table>
 </section>
@@ -1157,6 +1153,7 @@ onBeforeUnmount(() => {
       <section v-else-if="workspace==='admin'" class="empty-module"><p class="eyebrow">CONFIGURATION MODULE</p><h2>{{ title }}</h2><p>该模块已纳入控制台导航。模型组、用户组和配置项将在下一步接入可持久化的策略与分配规则。</p></section>
 
       <section v-else-if="userPage==='marketplace'" class="user-page user-marketplace"><div class="user-page-head"><div><p class="eyebrow">MODEL CATALOG</p><h2>模型广场</h2><p>选择已授权的模型 ID，用于 OpenAI 兼容接口调用。</p></div><el-button :icon="Refresh" circle plain aria-label="刷新模型目录" @click="loadCurrent"/></div>
+         <AnnualVideoCard />
         <div v-if="!bannerHidden" class="annual-banner">
           <div aria-hidden="true"><i v-for="n in 93" :key="n" :style="{height: (9 + (n*37%23)*Math.exp(-Math.abs(49-n)/36)*3 + (n===49?22:0))+'%', opacity:0.45+(n*7%11)/20}"/></div>
           <small>✦　AiNexus　 /　 2026 年度报告</small><strong>星穹之城</strong>
