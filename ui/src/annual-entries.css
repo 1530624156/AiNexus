@@ -1,0 +1,160 @@
+﻿.rail .nav-list .annual-badge,
+.annual-pill,
+.annual-banner {
+  color: #ffdfa2;
+  background:
+    radial-gradient(ellipse at 86% 120%, #714794, transparent 65%), linear-gradient(115deg, #100f21, #211838);
+  border: 1px solid #d2af75;
+  border-radius: 15px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 6px 15px #35185617;
+}
+.rail .nav-list .annual-badge {
+  padding: 13px 16px;
+  margin-bottom: 8px;
+  line-height: 1.6;
+  font-size: 11px;
+  gap: 13px;
+}
+.annual-badge i {
+  font: 32px Georgia;
+  text-shadow: 0 0 15px gold;
+}
+.annual-badge strong,
+.annual-banner strong {
+  display: block;
+  font-size: 17px;
+  color: #fff7e4;
+}
+.annual-badge small,
+.annual-banner small {
+  letter-spacing: 2px;
+  font: 11px monospace;
+  letter-spacing: 2px;
+}
+.annual-badge:after {
+  content: '';
+  position: absolute;
+  inset: -60% 100% -60% -30%;
+  background: linear-gradient(90deg, transparent, #ffefc74d, transparent);
+  animation: annualSweep 6s infinite;
+  pointer-events: none;
+}
+@keyframes annualSweep {
+  0%,
+  68% {
+    transform: skew(-24deg);
+  }
+  100% {
+    transform: translateX(520%) skew(-24deg);
+  }
+}
+.annual-pill {
+  padding: 9px 15px;
+  border-radius: 30px;
+  margin-left: auto;
+  cursor: pointer;
+  font-size: 12px;
+}
+.annual-banner {
+  padding: 24px 3%;
+  background:
+    radial-gradient(ellipse at 71% 92%, #ffbc82 1%, #955adc 17%, transparent 49%),
+    radial-gradient(ellipse at 90% 42%, #30448f, transparent 52%), linear-gradient(105deg, #100e20, #211843);
+  border: 0;
+  margin: 15px 0;
+  isolation: isolate;
+}
+.annual-banner strong {
+  font: bold 35px serif;
+  letter-spacing: 7px;
+  margin: 8px 0 15px;
+}
+.annual-banner button {
+  cursor: pointer;
+  border: 0;
+  background: linear-gradient(112deg, #fff2c5, #edba76);
+  color: #352138;
+  border-radius: 30px;
+  padding: 10px 21px;
+  font-weight: bold;
+  font-size: 13px;
+}
+.annual-banner button:last-child {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  background: transparent;
+  color: #eee4ff;
+  font-size: 12px;
+  font-weight: 400;
+}
+.annual-banner div {
+  position: absolute;
+  inset: 4% -6% 0 45%;
+  display: flex;
+  align-items: end;
+  z-index: -1;
+  mask-image: linear-gradient(90deg, transparent, black 25%);
+}
+.annual-banner div:before,
+.annual-banner div:after {
+  position: absolute;
+  content: '';
+  inset: 23% 12%;
+  border: 1px solid #ffebb997;
+  border-radius: 50%;
+  transform: rotate(-12deg);
+  box-shadow: 0 -3px 10px #f9b5ff70;
+}
+.annual-banner div:after {
+  transform: rotate(-16deg);
+  inset: 26% 6%;
+  opacity: 0.5;
+}
+.annual-banner i {
+  flex: 1;
+  background:
+    repeating-linear-gradient(#ffe4b865 0 1px, transparent 1px 6px),
+    linear-gradient(90deg, #8654c9, #2a1749 50%, #130e2c 51%);
+  border-top: 2px solid #ffeaab;
+  box-shadow: 0 -3px 12px #fcb3ff;
+  position: relative;
+  z-index: 1;
+}
+.annual-banner:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(#ffe4b9 1px, transparent 1.5px) 0 0/113px 59px,
+    radial-gradient(#fff9 0.6px, transparent 1px) 0 0/43px 37px;
+  opacity: 0.6;
+  z-index: -2;
+}
+@media (max-width: 900px) {
+  .rail .nav-list .annual-badge {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+  .annual-badge div {
+    display: none;
+  }
+  .annual-banner div {
+    left: 25%;
+    opacity: 0.67;
+  }
+  .annual-pill {
+    padding: 8px;
+    font-size: 11px;
+  }
+  .user-page-head:has(.annual-pill) {
+    flex-wrap: wrap;
+  }
+  .annual-banner small {
+    letter-spacing: 0;
+  }
+}

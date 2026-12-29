@@ -1,0 +1,546 @@
+﻿.annual {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow: hidden;
+  color: #f8f6ff;
+  background: var(--night);
+  font:
+    14px/1.55 'Segoe UI',
+    'Microsoft YaHei',
+    sans-serif;
+  --edge: #e0edff29;
+  --muted: #c5cce1;
+  --gold: #ffe49b;
+  --side: 0px;
+  isolation: isolate;
+}
+.annual.inspecting {
+  --side: min(410px, 36vw);
+}
+.annual canvas {
+  position: absolute;
+  inset: 0;
+  width: calc(100% - var(--side));
+  height: 100%;
+  touch-action: none;
+  transition:
+    width 0.55s,
+    transform 0.8s;
+  z-index: -2;
+}
+.annual:is(.cover, .film) canvas {
+  transform: translateX(19%);
+}
+.annual:is(.cover, .film):before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, var(--night) 20%, transparent 70%);
+}
+.annual header,
+.annual .row,
+.annual footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.annual header {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 23px 3vw;
+  z-index: 3;
+  pointer-events: none;
+}
+.annual header button {
+  pointer-events: auto;
+}
+.annual header strong {
+  margin-right: auto;
+  font: bold 23px Georgia;
+  color: var(--gold);
+}
+.annual button,
+.annual a {
+  font-size: 14px;
+  border-radius: 40px;
+  border: 1px solid var(--edge);
+  background: #0c112e75;
+  color: #f9f6ff;
+  padding: 10px 19px;
+  cursor: pointer;
+  transition: 0.2s;
+  text-decoration: none;
+  backdrop-filter: blur(10px);
+}
+.annual button:hover:enabled,
+.annual a:hover {
+  border-color: var(--gold);
+  filter: brightness(1.16);
+}
+.annual button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.annual .gold {
+  color: #281c2b;
+  background: linear-gradient(120deg, #fff5cd, #ecc17e);
+  font-weight: 700;
+  box-shadow: 0 4px 22px #ffc97022;
+}
+.annual small {
+  color: var(--gold);
+  font: 12px/2 monospace;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+}
+.annual h1,
+.annual h2,
+.annual h3,
+.annual h4 {
+  color: inherit;
+  margin: 0;
+  line-height: 1.25;
+}
+.annual h1,
+.annual h2 {
+  font-family: Georgia, 'Microsoft YaHei', serif;
+  font-size: clamp(38px, 6vw, 100px);
+  letter-spacing: 0.06em;
+  margin: 15px 0;
+  background: linear-gradient(165deg, #fff 22%, var(--gold));
+  background-clip: text;
+  color: transparent;
+}
+.annual h2 {
+  font-size: clamp(32px, 3.6vw, 66px);
+}
+.annual h3 {
+  font-size: 23px;
+}
+.annual h4 {
+  font-size: 16px;
+  margin: 20px 0 12px;
+}
+.annual p {
+  color: var(--muted);
+  line-height: 1.9;
+  margin: 19px 0;
+}
+.annual .intro,
+.annual .movie article {
+  position: absolute;
+  left: 7%;
+  top: 49%;
+  transform: translateY(-50%);
+  max-width: 45%;
+  animation: annualRise 0.7s;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.annual .intro b,
+.annual .movie b {
+  color: var(--light);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.annual .intro button {
+  margin: 10px 9px 0 0;
+  padding: 14px 23px;
+}
+@keyframes annualRise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+.annual .movie {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.annual .timeline {
+  height: 3px;
+  background: var(--edge);
+}
+.annual .timeline i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.annual .movie nav {
+  position: absolute;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.annual .movie nav button {
+  margin: 3px;
+}
+.annual .movie nav button:not(:last-child) {
+  padding: 7px 12px;
+}
+.annual .parts,
+.annual .hours {
+  display: flex;
+  gap: 4px;
+  align-items: end;
+  height: 88px;
+  margin: 10px 0 0;
+}
+.annual .parts {
+  height: 7px;
+  margin: 20px 0;
+}
+.annual .parts i {
+  height: 100%;
+  background: var(--light);
+}
+.annual .parts i:nth-child(2) {
+  background: var(--star);
+}
+.annual .parts i:last-child {
+  background: var(--gold);
+}
+.annual .hours i {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+  background: linear-gradient(var(--light), #8796fb24);
+}
+.annual .hours .lit {
+  background: linear-gradient(var(--gold), var(--star));
+  box-shadow: 0 0 16px #fce7a759;
+}
+.annual .movie .hours {
+  width: min(36vw, 390px);
+  margin-bottom: 20px;
+}
+.annual .orbits {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.annual .orbits span {
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  padding: 12px 40px;
+  color: var(--gold);
+  animation: annualDrift 3s ease-in-out infinite alternate;
+}
+.annual .orbits span:nth-child(2) {
+  animation-direction: alternate-reverse;
+}
+@keyframes annualDrift {
+  from {
+    translate: -10%;
+  }
+  to {
+    translate: 10%;
+  }
+}
+.annual .city-title {
+  position: absolute;
+  top: 13%;
+  left: 4vw;
+  pointer-events: none;
+  animation: annualRise 0.8s;
+  text-shadow: 0 2px 15px var(--night);
+}
+.annual .city-title h2 {
+  margin: 3px 0 8px;
+  text-shadow: none;
+}
+.annual .city-title span {
+  color: var(--gold);
+  letter-spacing: 0.18em;
+}
+.annual .city-title button {
+  pointer-events: auto;
+  margin-top: 15px;
+  padding: 6px 13px;
+  font-size: 12px;
+}
+.annual .controls {
+  position: absolute;
+  right: 3%;
+  top: 41%;
+  display: grid;
+  gap: 9px;
+}
+.annual .controls button {
+  padding: 5px;
+  width: 45px;
+  height: 45px;
+  font-size: 20px;
+}
+.annual .panel {
+  background: linear-gradient(135deg, #ffffff0e, #ffffff02), color-mix(in srgb, var(--sky) 76%, transparent);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  box-shadow: 0 14px 48px #0004;
+  backdrop-filter: blur(24px);
+}
+.annual footer {
+  position: absolute;
+  bottom: 4%;
+  left: calc((100% - var(--side)) / 2);
+  transform: translateX(-50%);
+  width: min(1060px, calc(94% - var(--side)));
+  padding: 22px 30px;
+  animation: annualRise 0.7s;
+}
+.annual .panel span,
+.annual details {
+  color: var(--muted);
+  font-size: 13px;
+}
+.annual .panel strong {
+  display: block;
+  font-size: clamp(16px, 1.45vw, 24px);
+  font-variant-numeric: tabular-nums;
+}
+.annual footer button {
+  white-space: nowrap;
+}
+.annual aside {
+  position: absolute;
+  right: 2.7%;
+  top: 10%;
+  bottom: 4%;
+  width: var(--side);
+  padding: 20px 24px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff35 transparent;
+  animation: annualRise 0.45s;
+}
+.annual aside button,
+.annual .detail button {
+  padding: 5px 12px;
+}
+.annual .six {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 18px 0 12px;
+  gap: 16px 6px;
+  border-block: 1px solid var(--edge);
+  padding: 17px 0;
+}
+.annual .six strong {
+  font-size: 17px;
+}
+.annual summary {
+  cursor: pointer;
+}
+.annual aside input {
+  width: 100%;
+  margin: 5px 0;
+  accent-color: var(--gold);
+}
+.annual .milestone,
+.annual .model {
+  width: 100%;
+  font-size: 13px;
+  border-radius: 8px;
+  background: #ffffff08;
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.annual .milestone span {
+  color: var(--gold);
+}
+.annual .model {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--light) 25%, transparent) var(--share),
+    #ffffff08 var(--share)
+  );
+}
+.annual .calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  text-align: center;
+  margin: 12px 0;
+}
+.annual .calendar button {
+  padding: 7px 0;
+  border-radius: 9px;
+}
+.annual .calendar button:enabled {
+  color: var(--light);
+  border-color: var(--light);
+}
+.annual .detail {
+  position: absolute;
+  left: 4%;
+  bottom: 23%;
+  padding: 19px;
+  width: min(310px, 86%);
+  overflow-wrap: anywhere;
+}
+.annual .detail button {
+  float: right;
+}
+.annual .detail p {
+  margin: 9px 0;
+}
+.annual .poster {
+  position: absolute;
+  inset: 0;
+  background: #040414dd;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+}
+.annual .poster img {
+  max-width: 94%;
+  max-height: 80%;
+  box-shadow: 0 0 46px #8c91ff42;
+}
+@media (max-width: 1180px) {
+  .annual.inspecting footer {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 12px;
+  }
+  .annual.inspecting footer button {
+    grid-column: span 2;
+  }
+  .annual aside {
+    padding: 16px;
+  }
+  .annual .six {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 850px) {
+  .annual.inspecting {
+    --side: 0px;
+  }
+  .annual header {
+    gap: 5px;
+    padding: 15px 4%;
+  }
+  .annual header strong {
+    font-size: 18px;
+  }
+  .annual button,
+  .annual a {
+    font-size: 12px;
+    padding: 9px 12px;
+  }
+  .annual small {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .annual:is(.cover, .film) canvas {
+    transform: translateY(-14%);
+  }
+  .annual:is(.cover, .film):before {
+    background: linear-gradient(0deg, var(--night) 15%, transparent 60%);
+  }
+  .annual .intro,
+  .annual .movie article {
+    top: auto;
+    bottom: 4%;
+    left: 6%;
+    right: 6%;
+    transform: none;
+    max-width: none;
+    font-size: 13px;
+    text-align: center;
+    max-height: 75%;
+    overflow: auto;
+  }
+  .annual .intro button {
+    padding: 12px;
+    margin: 4px;
+  }
+  .annual .intro p,
+  .annual .movie p {
+    margin: 10px 0;
+  }
+  .annual h1,
+  .annual h2 {
+    margin: 7px 0;
+  }
+  .annual .movie article {
+    bottom: 15%;
+  }
+  .annual .movie nav {
+    bottom: 4%;
+  }
+  .annual .movie .hours {
+    width: 100%;
+  }
+  .annual footer,
+  .annual.inspecting footer {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    padding: 14px;
+    gap: 9px;
+    bottom: 2%;
+  }
+  .annual footer button {
+    grid-column: span 2;
+  }
+  .annual footer strong,
+  .annual footer.panel strong {
+    font-size: 13px;
+  }
+  .annual footer.panel span {
+    font-size: 11px;
+  }
+  .annual .city-title {
+    top: 10%;
+  }
+  .annual .controls button {
+    width: 35px;
+    height: 35px;
+    font-size: 16px;
+  }
+  .annual aside {
+    top: 9%;
+    width: min(95%, 430px);
+    bottom: 2%;
+    z-index: 4;
+    background: var(--sky);
+  }
+  .annual .detail {
+    bottom: 25%;
+  }
+  .annual .six {
+    grid-template-columns: repeat(3, auto);
+  }
+  .annual .six strong {
+    font-size: 14px;
+  }
+}
+@media (max-height: 580px) {
+  .annual header {
+    padding: 6px;
+  }
+  .annual .intro,
+  .annual .movie article {
+    max-height: 62vh;
+    overflow: auto;
+  }
+  .annual aside {
+    top: 14%;
+  }
+  .annual .city-title {
+    top: 15%;
+  }
+  .annual footer {
+    padding: 7px;
+  }
+}

@@ -18,6 +18,8 @@ export default defineConfig({
         manualChunks: {
           vue: ['vue'],
           'element-plus': ['element-plus', '@element-plus/icons-vue'],
+          'console-api': ['./src/api.ts'],
+          'annual-report': ['./src/AnnualReport2026.vue'],
           echarts: ['echarts'],
         },
       },

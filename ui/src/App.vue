@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { defineAsyncComponent, computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -14,6 +14,7 @@ import 'element-plus/es/components/message-box/style/css'
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 import { ArrowRight, ChatDotRound, Close, Collection, Connection, DataAnalysis, DocumentCopy, Key, Message, Monitor, Plus, Refresh, Setting, SwitchButton, Tickets, Trophy, User, UserFilled, Warning } from '@element-plus/icons-vue'
 import { adminApi, authApi, clearStoredSession, portalApi, publicApi, readStoredSession, saveStoredSession, SESSION_EXPIRED_EVENT, type Account, type AdminUsage, type AdContactType, type AdSlot, type AdSlotKey, type AdStatus, type AdsConfig, type EpaySettings, type MailSettings, type ApiKey, type AuditLog, type Channel, type Feedback, type FeedbackCategory, type GatewaySettings, type GithubBinding, type GithubStarCheckResult, type GithubStarSettings, type LoginOptions, type MailLog, type MailLogScenario, type MailLogStatus, type ModelGroup, type NamedOption, type Overview, type ReleaseNote, type ReleaseNoteInput, type RiskEvent, type RiskSummary, type Session, type SponsorshipOrder, type SponsorshipRank, type TokenActivity, type UsageFilters, type UsageRanking, type UsageRankingPeriod, type UserGroup } from './api'
+import './annual-entries.css'
 import SystemMonitorScreen from './SystemMonitorScreen.vue'
 import Activities from './Activities.vue'
 import AdminForms from './AdminForms.vue'
@@ -40,6 +41,31 @@ async function canLeaveAdminForms() {
 }
 const userPage = ref<UserPage>('marketplace')
 const selectedFormId = ref<number | null>(formIdFromHash())
+const AnnualReport = defineAsyncComponent(() => import('./AnnualReport2026.vue'))
+const annualPath = '/annual-report/2026'
+const annualReturn = 'ainexus.annual.login-return'
+const hideBanner = 'ainexus.annual.hidden.2026'
+const bannerHidden = ref(localStorage.getItem(hideBanner) === '1')
+function collapseBanner() {
+  bannerHidden.value = true
+  localStorage.setItem(hideBanner, '1')
+}
+function annualLocation() {
+  return location.hash === '#' + annualPath || (location.pathname === annualPath && formIdFromHash() === null)
+}
+const annualReportOpen = ref(annualLocation())
+function openAnnual() {
+  history.replaceState({ ...history.state, annualOrigin: userPage.value }, '', location.href)
+  history.pushState({ annualPage: userPage.value }, '', annualPath)
+  annualReportOpen.value = true
+  releaseNoticeDialog.value = false
+}
+function closeAnnual(market = false) {
+  const page = market ? 'marketplace' : history.state?.annualPage ?? userPage.value
+  history.replaceState(null, '', '/')
+  annualReportOpen.value = false
+  goUser(page)
+}
 const FORM_LOGIN_RETURN_KEY = 'ainexus.forms.login-return'
 const monitorScreenOpen = ref(window.location.hash === '#/system-monitor')
 const sponsorQrReady = ref(false)
@@ -262,6 +288,9 @@ function openSharedForm(id: number) {
   userPage.value = 'forms'
 }
 async function syncFormLocation() {
+  annualReportOpen.value = annualLocation()
+  if (annualReportOpen.value) releaseNoticeDialog.value = false
+  else if (session.value && history.state?.annualOrigin && userPage.value !== history.state.annualOrigin) goUser(history.state.annualOrigin)
   const id = formIdFromHash()
   if (id !== null && session.value && !await canLeaveAdminForms()) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
@@ -274,6 +303,9 @@ function applySession(result: Session) {
   session.value = result
   saveStoredSession(result)
   workspace.value = result.role === 'ADMIN' ? 'admin' : 'user'
+  sessionStorage.removeItem(annualReturn)
+  annualReportOpen.value = annualLocation()
+  if (annualReportOpen.value) workspace.value = 'user'
   const linked = formIdFromHash()
   if (linked !== null) openSharedForm(linked)
 }
@@ -296,6 +328,8 @@ async function restoreSession() {
     const formReturn = formIdFromHash(sessionStorage.getItem(FORM_LOGIN_RETURN_KEY) ?? '')
     sessionStorage.removeItem(FORM_LOGIN_RETURN_KEY)
     if (formReturn !== null) setFormLocation(formReturn)
+    else if (sessionStorage.getItem(annualReturn)) history.replaceState(null, '', annualPath)
+    sessionStorage.removeItem(annualReturn)
     if (error) return void ElMessage.error(error)
     if (cas) {
       try { applySession((await authApi.casSession()).data) }
@@ -337,11 +371,14 @@ async function externalLogin(provider: 'github' | 'cas') {
     const { data } = await (provider === 'cas' ? authApi.casAuthorize() : authApi.githubAuthorize())
     if (formIdFromHash() !== null) sessionStorage.setItem(FORM_LOGIN_RETURN_KEY, window.location.hash)
     else sessionStorage.removeItem(FORM_LOGIN_RETURN_KEY)
+    if (annualLocation()) sessionStorage.setItem(annualReturn, '1')
+    else sessionStorage.removeItem(annualReturn)
     window.location.assign(data.authorizationUrl)
   } catch (error: any) { ElMessage.error(error?.response?.data?.error?.message ?? '无法发起登录，请稍后重试') }
 }
 function releaseNoteSeenKey(note: ReleaseNote) { return `${RELEASE_NOTE_SEEN_KEY_PREFIX}${session.value?.username ?? 'anonymous'}.${note.id}` }
 async function checkLatestReleaseNote() {
+  if (annualReportOpen.value) return
   if (!session.value || session.value.role !== 'USER' || userPage.value === 'forms') return
   try {
     const notes = (await portalApi.releaseNotes()).data
@@ -787,12 +824,15 @@ onBeforeUnmount(() => {
     </section>
   </main>
 
+  <AnnualReport v-else-if="annualReportOpen" @back="closeAnnual()" @market="closeAnnual(true)" />
   <SystemMonitorScreen v-else-if="monitorScreenOpen" @back="closeSystemMonitor" />
 
   <main v-else :class="['shell', `shell--${workspace}`]">
     <aside class="rail"><div class="brand"><span class="brand-mark">A</span><div><b>AiNexus</b><small>{{ workspace === 'admin' ? 'ADMIN CONTROL' : 'USER PORTAL' }}</small></div></div>
       <nav v-if="workspace === 'admin'" class="nav-list"><button :class="{active:adminPage==='overview'}" @click="goAdmin('overview')"><DataAnalysis />概览</button><button type="button" @click="openSystemMonitor"><Monitor />运行监控大屏</button><button :class="{active:adminPage==='channels'}" @click="goAdmin('channels')"><Connection />账号池</button><button :class="{active:adminPage==='model-groups'}" @click="goAdmin('model-groups')"><Collection />模型组</button><button :class="{active:adminPage==='users'}" @click="goAdmin('users')"><User />用户</button><button :class="{active:adminPage==='user-groups'}" @click="goAdmin('user-groups')"><UserFilled />用户组</button><button :class="{active:adminPage==='activities'}" @click="goAdmin('activities')"><Trophy />活动管理</button><button :class="{active:adminPage==='forms'}" @click="goAdmin('forms')"><Tickets />表单管理</button><button :class="{active:adminPage==='feedback'}" @click="goAdmin('feedback')"><ChatDotRound />用户反馈</button><button :class="{active:adminPage==='usage'}" @click="goAdmin('usage')"><Monitor />用量统计</button><button :class="{active:adminPage==='ranking'}" @click="goAdmin('ranking')"><Trophy />使用排行榜</button><button :class="{active:adminPage==='logs'}" @click="goAdmin('logs')"><Tickets />调用日志</button><button :class="{active:adminPage==='risk-monitor'}" @click="goAdmin('risk-monitor')"><Warning />风险复核</button><button :class="{active:adminPage==='release-notes'}" @click="goAdmin('release-notes')"><Tickets />更新日志</button><button :class="{active:adminPage==='mail-logs'}" @click="goAdmin('mail-logs')"><Message />发信日志</button><button :class="{active:adminPage==='sponsorships'}" @click="goAdmin('sponsorships')"><Trophy />赞助记录</button><button :class="{active:adminPage==='gateway'}" @click="goAdmin('gateway')"><Connection />网关设置</button><button :class="{active:adminPage==='system'}" @click="goAdmin('system')"><Setting />系统设置</button></nav>
-      <nav v-else class="nav-list"><button :class="{active:userPage==='marketplace'}" @click="goUser('marketplace')"><Collection />模型广场</button><button :class="{active:userPage==='keys'}" @click="goUser('keys')"><Key />API Keys</button><button :class="{active:userPage==='usage'}" @click="goUser('usage')"><Monitor />用量统计</button><button :class="{active:userPage==='ranking'}" @click="goUser('ranking')"><Trophy />使用排行榜</button><button :class="{active:userPage==='sponsor'}" @click="goUser('sponsor')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/></svg>赞助支持</button><button :class="{active:userPage==='activities'}" @click="goUser('activities')"><Trophy />活动中心</button><button :class="{active:userPage==='forms'}" @click="goUser('forms')"><Tickets />表单中心</button><button :class="{active:userPage==='feedback'}" @click="goUser('feedback')"><ChatDotRound />意见反馈</button><button :class="{active:userPage==='release-notes'}" @click="goUser('release-notes')"><Tickets />更新日志</button><button :class="{active:userPage==='settings'}" @click="goUser('settings')"><Setting />账户设置</button></nav>
+      <nav v-else class="nav-list">
+        <button class="annual-badge" title="2026 年度之城" @click="openAnnual"><i>✦</i><div><small>2026 LIMITED</small><strong>2026 年度之城</strong>查看我的 AI 报告 ↗</div></button>
+        <button :class="{active:userPage==='marketplace'}" @click="goUser('marketplace')"><Collection />模型广场</button><button :class="{active:userPage==='keys'}" @click="goUser('keys')"><Key />API Keys</button><button :class="{active:userPage==='usage'}" @click="goUser('usage')"><Monitor />用量统计</button><button :class="{active:userPage==='ranking'}" @click="goUser('ranking')"><Trophy />使用排行榜</button><button :class="{active:userPage==='sponsor'}" @click="goUser('sponsor')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/></svg>赞助支持</button><button :class="{active:userPage==='activities'}" @click="goUser('activities')"><Trophy />活动中心</button><button :class="{active:userPage==='forms'}" @click="goUser('forms')"><Tickets />表单中心</button><button :class="{active:userPage==='feedback'}" @click="goUser('feedback')"><ChatDotRound />意见反馈</button><button :class="{active:userPage==='release-notes'}" @click="goUser('release-notes')"><Tickets />更新日志</button><button :class="{active:userPage==='settings'}" @click="goUser('settings')"><Setting />账户设置</button></nav>
       <div class="rail-bottom">
         <aside v-if="sidebarAd" class="rail-promo" role="complementary" aria-label="推广位">
           <template v-if="sidebarAd.status === 'LEASING'">
@@ -1116,7 +1156,13 @@ onBeforeUnmount(() => {
       </section>
       <section v-else-if="workspace==='admin'" class="empty-module"><p class="eyebrow">CONFIGURATION MODULE</p><h2>{{ title }}</h2><p>该模块已纳入控制台导航。模型组、用户组和配置项将在下一步接入可持久化的策略与分配规则。</p></section>
 
-      <section v-else-if="userPage==='marketplace'" class="user-page user-marketplace"><div class="user-page-head"><div><p class="eyebrow">MODEL CATALOG</p><h2>模型广场</h2><p>选择已授权的模型 ID，用于 OpenAI 兼容接口调用。</p></div><el-button :icon="Refresh" circle plain aria-label="刷新模型目录" @click="loadCurrent"/></div><section class="connection-block"><div class="connection-heading"><span class="connection-label">OPENAI BASE URL</span><span class="connection-hint">请选择就近地址接入</span></div><div class="base-url-list"><div v-for="item in userBaseUrls" :key="`${item.name}-${item.url}`" class="base-url-value"><span class="base-url-name">{{item.name}}</span><code>{{item.url}}</code><el-tooltip content="复制 Base URL" placement="top"><el-button :icon="DocumentCopy" circle plain :aria-label="`复制 ${item.name} Base URL`" @click="copyBaseUrl(item.url)"/></el-tooltip></div></div><span class="connection-state"><i></i>可用</span></section><section class="catalog-block"><div class="catalog-title"><div><h3>已授权模型</h3><span>{{models.length}} 个模型</span></div><small>点击图标复制模型 ID</small></div><div class="model-grid user-model-grid"><article v-for="model in models" :key="model"><span class="model-symbol"><Collection /></span><div class="model-id-row"><b>{{model}}</b><small>MODEL ID</small></div><el-tooltip content="复制模型 ID" placement="top"><el-button :icon="DocumentCopy" circle plain aria-label="复制模型 ID" @click="copyModelId(model)"/></el-tooltip></article><p v-if="!models.length" class="empty-note">当前没有可用模型。</p></div></section></section>
+      <section v-else-if="userPage==='marketplace'" class="user-page user-marketplace"><div class="user-page-head"><div><p class="eyebrow">MODEL CATALOG</p><h2>模型广场</h2><p>选择已授权的模型 ID，用于 OpenAI 兼容接口调用。</p></div><el-button :icon="Refresh" circle plain aria-label="刷新模型目录" @click="loadCurrent"/></div>
+        <div v-if="!bannerHidden" class="annual-banner">
+          <div aria-hidden="true"><i v-for="n in 93" :key="n" :style="{height: (9 + (n*37%23)*Math.exp(-Math.abs(49-n)/36)*3 + (n===49?22:0))+'%', opacity:0.45+(n*7%11)/20}"/></div>
+          <small>✦　AiNexus　 /　 2026 年度报告</small><strong>星穹之城</strong>
+          <button @click="openAnnual">开启年度报告 →</button><button @click="collapseBanner">暂时收起 ⌃</button>
+        </div>
+        <section class="connection-block"><div class="connection-heading"><span class="connection-label">OPENAI BASE URL</span><span class="connection-hint">请选择就近地址接入</span></div><div class="base-url-list"><div v-for="item in userBaseUrls" :key="`${item.name}-${item.url}`" class="base-url-value"><span class="base-url-name">{{item.name}}</span><code>{{item.url}}</code><el-tooltip content="复制 Base URL" placement="top"><el-button :icon="DocumentCopy" circle plain :aria-label="`复制 ${item.name} Base URL`" @click="copyBaseUrl(item.url)"/></el-tooltip></div></div><span class="connection-state"><i></i>可用</span></section><section class="catalog-block"><div class="catalog-title"><div><h3>已授权模型</h3><span>{{models.length}} 个模型</span></div><small>点击图标复制模型 ID</small></div><div class="model-grid user-model-grid"><article v-for="model in models" :key="model"><span class="model-symbol"><Collection /></span><div class="model-id-row"><b>{{model}}</b><small>MODEL ID</small></div><el-tooltip content="复制模型 ID" placement="top"><el-button :icon="DocumentCopy" circle plain aria-label="复制模型 ID" @click="copyModelId(model)"/></el-tooltip></article><p v-if="!models.length" class="empty-note">当前没有可用模型。</p></div></section></section>
       <section v-else-if="userPage==='keys'" class="user-page user-keys"><div class="user-page-head"><div><p class="eyebrow">PERSONAL CREDENTIALS</p><h2>API Keys</h2><p>管理连接 AiNexus 网关的个人访问凭据。</p></div><el-button type="primary" :icon="Plus" @click="keyDialog=true">创建 API Key</el-button></div><section class="credential-block"><div class="credential-summary"><span class="summary-icon"><Key /></span><div><b>{{keys.length}}</b><span>个已创建的 API Key</span></div></div><div class="credential-list"><article v-for="row in keys" :key="row.id" class="credential-item"><div class="credential-main"><span class="credential-status" :class="{disabled:row.status!==1}"></span><div><code>{{row.tokenMasked}}</code><p>{{row.remark || '未添加备注'}}</p></div></div><div class="credential-meta"><span class="key-state" :class="{disabled:row.status!==1}">{{row.status===1?'已启用':'已停用'}}</span><span>{{formatDateTime(row.createTime)}}</span><el-button link type="primary" @click="changeKeyStatus(row)">{{row.status===1?'停用':'启用'}}</el-button><el-button link type="danger" @click="removeKey(row)">撤销</el-button></div></article><p v-if="!keys.length" class="empty-note">尚未创建 API Key。</p></div></section></section>
       <section v-else-if="userPage==='ranking'" class="user-page user-ranking"><div class="user-page-head"><div><p class="eyebrow">COMMUNITY USAGE LEADERBOARD</p><h2>使用排行榜</h2><p>{{rankingDescription}}</p></div><el-button :icon="Refresh" circle plain aria-label="刷新使用排行榜" @click="loadCurrent"/></div><div class="ranking-period-switch" role="group" aria-label="排行榜统计范围"><button type="button" :class="{active:usageRankingPeriod==='all'}" :aria-pressed="usageRankingPeriod==='all'" @click="changeRankingPeriod('all')">总榜</button><button type="button" :class="{active:usageRankingPeriod==='day'}" :aria-pressed="usageRankingPeriod==='day'" @click="changeRankingPeriod('day')">日榜</button></div><section class="ranking-spotlight"><div><span>当前参与排名用户</span><strong>{{usageRanking.totalUsers.toLocaleString()}}</strong></div><div><span>{{usageRankingPeriod==='day'?'全站今日 Token':'全站累计 Token'}}</span><strong>{{usageRanking.totalTokens.toLocaleString()}}</strong></div></section><section class="user-ranking-list"><article v-for="row in usageRanking.rankings" :key="row.username" class="ranking-row" :class="{current:row.username===session?.username}"><span class="rank-badge" :class="`rank-${row.rank}`">{{row.rank}}</span><span class="ranking-avatar">{{row.username.slice(0,1).toUpperCase()}}</span><div class="ranking-name"><b>{{row.username}}</b><span v-if="row.remark?.trim()" class="ranking-remark" :title="row.remark">{{row.remark}}</span><small v-if="row.username===session?.username">当前用户</small></div><div class="ranking-value"><b>{{row.totalTokens.toLocaleString()}}</b><span>总 Token · {{row.requests.toLocaleString()}} 次请求</span></div></article><el-empty v-if="!usageRanking.rankings.length" :description="rankingEmptyText"/></section></section>
       <section v-else-if="userPage==='sponsor'" class="user-page user-sponsor">
@@ -1254,7 +1300,7 @@ onBeforeUnmount(() => {
           <el-empty v-if="!feedbacks.length" description="还没有提交过反馈" />
         </section>
       </section>
-      <UserModelUsage v-else-if="workspace === 'user' && userPage === 'usage'" />
+      <UserModelUsage @annual="openAnnual" v-else-if="workspace === 'user' && userPage === 'usage'" />
     </section>
 
     <el-drawer v-model="logDetailDrawer" title="调用详情" size="620px"><template v-if="selectedLog"><div class="log-request-id">Request ID: <code>{{detailValue(selectedLog.requestId)}}</code></div><section v-if="logDiagnostic(selectedLog)" class="log-section log-diagnostic" role="alert"><h3>错误诊断</h3><p>{{logDiagnostic(selectedLog)?.message}}</p><p v-if="logDiagnostic(selectedLog)?.code">错误代码：<code>{{logDiagnostic(selectedLog)?.code}}</code></p><p>网关状态：{{selectedLog.statusCode || '处理中'}} · 上游状态：{{detailValue(selectedLog.upstreamStatusCode)}}</p><template v-if="logDiagnostic(selectedLog)?.io"><p>异常类型：{{logDiagnostic(selectedLog)?.io?.category}} · 阶段：{{logDiagnostic(selectedLog)?.io?.stage}}</p><p>流式：{{logDiagnostic(selectedLog)?.io?.stream ? '是' : '否'}} · 诊断 HTTP 状态：{{logDiagnostic(selectedLog)?.io?.httpStatus ?? '未知'}}</p><p>请求体字节：{{logDiagnostic(selectedLog)?.io?.bodyBytes}} · 消息数：{{logDiagnostic(selectedLog)?.io?.messages === -1 ? '未知' : logDiagnostic(selectedLog)?.io?.messages}} · 工具数：{{logDiagnostic(selectedLog)?.io?.tools === -1 ? '未知' : logDiagnostic(selectedLog)?.io?.tools}}</p></template><small>为保护敏感信息，不显示原始错误内容。</small></section><section class="log-section"><h3>基本信息</h3><el-descriptions :column="1" border><el-descriptions-item label="用户">{{detailValue(selectedLog.userName)}}</el-descriptions-item><el-descriptions-item label="用户组">{{detailValue(selectedLog.userGroupNames)}}</el-descriptions-item><el-descriptions-item label="API Key">{{detailValue(selectedLog.apiKeyName)}}</el-descriptions-item><el-descriptions-item label="模型组">{{detailValue(selectedLog.modelGroupNames)}}</el-descriptions-item><el-descriptions-item label="调用时间">{{formatDateTime(selectedLog.createTime)}}</el-descriptions-item></el-descriptions></section><section class="log-section"><h3>模型详情</h3><el-descriptions :column="1" border><el-descriptions-item label="上游账号">{{detailValue(selectedLog.upstreamAccount)}}</el-descriptions-item><el-descriptions-item label="请求模型">{{detailValue(selectedLog.requestModel)}}</el-descriptions-item><el-descriptions-item label="上游模型">{{detailValue(selectedLog.upstreamModel)}}</el-descriptions-item><el-descriptions-item label="流式类型">{{selectedLog.stream ? '流式' : '非流式'}}</el-descriptions-item><el-descriptions-item label="上游端点">{{detailValue(selectedLog.upstreamEndpoint)}}</el-descriptions-item><el-descriptions-item label="协议路径">{{detailValue(selectedLog.protocolPath)}}</el-descriptions-item></el-descriptions></section><section class="log-section"><h3>Token 用量</h3><el-descriptions :column="2" border><el-descriptions-item label="总 Token">{{detailValue(selectedLog.totalTokens)}}</el-descriptions-item><el-descriptions-item label="输入">{{detailValue(selectedLog.inputTokens)}}</el-descriptions-item><el-descriptions-item label="输出">{{detailValue(selectedLog.outputTokens)}}</el-descriptions-item><el-descriptions-item label="缓存">{{detailValue(selectedLog.cacheTokens)}}</el-descriptions-item></el-descriptions></section><section class="log-section"><h3>状态</h3><el-descriptions :column="1" border><el-descriptions-item label="结果"><el-tag :type="selectedLog.statusCode<400?'success':'danger'">{{selectedLog.statusCode<400?'成功':'失败'}}</el-tag></el-descriptions-item><el-descriptions-item label="上游状态码">{{detailValue(selectedLog.upstreamStatusCode)}}</el-descriptions-item><el-descriptions-item label="总耗时">{{detailValue(selectedLog.latencyMs)}} ms</el-descriptions-item><el-descriptions-item label="首字耗时">{{detailValue(selectedLog.firstTokenMs)}} ms</el-descriptions-item><el-descriptions-item label="排队耗时">{{detailValue(selectedLog.queueMs)}} ms</el-descriptions-item><el-descriptions-item label="上游累计耗时">{{detailValue(selectedLog.upstreamLatencyMs)}} ms</el-descriptions-item><el-descriptions-item label="错误码">{{detailValue(selectedLog.errorCode)}}</el-descriptions-item><el-descriptions-item label="错误信息">{{detailValue(selectedLog.errorMsg)}}</el-descriptions-item></el-descriptions></section></template></el-drawer>

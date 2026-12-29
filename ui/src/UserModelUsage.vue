@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineEmits<{annual: []}>()
 import { computed, ref, watch } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { portalApi, type ApiKey, type ModelUsage, type PersonalUsage, type Quota, type TokenActivity } from './api'
@@ -152,6 +153,7 @@ function percent(share: number) {
         <p class="eyebrow">PERSONAL USAGE</p>
         <h2>用量概览</h2>
       </div>
+      <button class="annual-pill" @click="$emit('annual')">✦ 开启 2026 年度报告 ↗</button>
       <el-button :icon="Refresh" circle plain aria-label="刷新用量" :loading="loading" :disabled="!!dateHint" @click="refresh++" />
     </div>
     <section class="summary-panel">
